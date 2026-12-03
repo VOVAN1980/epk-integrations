@@ -1,0 +1,57 @@
+# Uniswap Guard — specification
+
+The task the founder set for this event, and the rules the guard must enforce. The code and tests
+follow this file; changes to the rules are made here first.
+
+## Goal
+
+An AI agent that trades from an EPK vault must be able to use Uniswap the way Uniswap is used today —
+through the Universal Router, including v4 pools — without any way to lose the vault's money, even if
+the agent is fooled by a prompt injection or its key is stolen.
+
+The vault already had DexGuard for classic V2 / V3 router calls; it refused Universal Router calls
+outright. This module closes that gap.
+
+## Rules
+
+A batch the agent signs may contain only:
+
+1. **Token approvals to Permit2** for listed tokens (or resets to zero).
+2. **Permit2 allowances** to a configured Universal Router: listed token, at most the per-trade cap,
+   expiring within the guard's maximum deadline. No other Permit2 function.
+3. **Universal Router `execute(commands, inputs, deadline)`** with a deadline no longer than the maximum,
+   no native coin, at most 8 commands, each one of:
+   - `V2_SWAP_EXACT_IN`, `V2_SWAP_EXACT_OUT`, `V3_SWAP_EXACT_IN`, `V3_SWAP_EXACT_OUT`;
+   - `V4_SWAP` with only the actions `SWAP_EXACT_IN_SINGLE`, `SWAP_EXACT_IN`, `SWAP_EXACT_OUT_SINGLE`,
+     `SWAP_EXACT_OUT`, `SETTLE_ALL`, `TAKE_ALL`.
+4. Plain token transfers (the vault checks the recipient and its limits) — never to the router, Permit2,
+   the PoolManager or the wrapped native token.
+
+Every swap:
+
+- is paid by the vault and delivered to the vault;
+- uses only listed tokens (2–4 tokens on a V2 path, up to 3 hops on V3 / V4);
+- in v4, uses pools with no hook or a hook on the guard's list;
+- spends no more than the token's per-trade cap;
+- promises at least the Chainlink fair price minus the maximum slippage (exact input), or pays at most
+  the fair price plus it (exact output); a stale, broken or out-of-bounds price refuses the swap.
+
+After the batch, every token a swap touched must have changed by at least the guaranteed amount
+(minimum outputs in, maximum inputs out). The vault's own rules still apply on top: per-asset limits,
+session budgets, destination allowlist, timelock, zero allowances after every batch.
+
+## Settings used in the tests and the demo
+
+| Setting | Value |
+|---|---|
+| Maximum slippage vs Chainlink | 1 % |
+| Maximum deadline (router call and Permit2 allowance) | 10 minutes |
+| Per-trade cap | 10 WETH, 20,000 USDC |
+| v4 hooks allowed | none |
+| Router | Universal Router 2.1.2 |
+
+## Out of scope for this event (refused, not inspected)
+
+Native ETH in or out (wrap to WETH first), `PERMIT2_PERMIT` signatures (a vault contract cannot sign
+them), sweeps, transfers and fee payments from the router, sub-plans, liquidity commands, other
+venues. Fee-on-transfer and rebasing tokens are not supported.
