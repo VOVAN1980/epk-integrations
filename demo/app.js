@@ -1,0 +1,177 @@
+// EPK Uniswap Guard — live demo logic (Base Sepolia). Works in the browser (MetaMask) and in Node (tests).
+// The vault's policy signer and agent is the founder's wallet: he signs every batch (EIP-712) and sends it.
+
+export const CFG = {
+  chainId: 84532,
+  chainHex: "0x14a34",
+  chainName: "Base Sepolia",
+  rpc: "https://sepolia.base.org",
+  explorer: "https://sepolia.basescan.org",
+  vault: "0x8B7c46020A12Dd74C5cf1D46CBF0F7978ff86F43",
+  guard: "0x81Ac99466291D2324bf459c7345F5506D9b90158",
+  dusd: "0x73a79604Bc39b1f6B57Cc68159EE3fc041Ac7Dd9",
+  weth: "0x4200000000000000000000000000000000000006",
+  router: "0x8702463e73f74d0b6765aBceb314Ef07aCb92650", // Universal Router 2.1.2
+  permit2: "0x000000000022D473030F116dDEE9F6B43aC78BA3",
+  poolManager: "0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408",
+  policyId: 0n,
+  fee: 500,
+  tickSpacing: 10,
+  thief: "0x000000000000000000000000000000000000dEaD",
+};
+
+const VAULT_ABI = [
+  "function nonces(uint256) view returns (uint256)",
+  "function execute(uint256 policyId,(address target,uint256 value,bytes data)[] calls,uint256 deadline,bytes signature,bytes coSignature) returns (bytes[])",
+  "error GuardRequired()", "error BadSignature()", "error Expired()", "error CallNotAllowed()",
+  "error DestinationNotAllowed(address)", "error LimitExceeded(address,uint256,uint256)", "error AllowanceLeft(address,address)",
+  "error PolicyInactive()", "error AgentNotAllowed()", "error NonceTooLow()", "error IsPaused()", "error UntrackedAsset(address)",
+];
+const GUARD_ABI = [
+  "function minimumOut(address tokenIn,address tokenOut,uint256 amountIn) view returns (uint256)",
+  "function price(address) view returns (uint256)",
+  "error UnsupportedCall(address target, bytes4 selector)", "error UnsupportedCommand(uint8 command)",
+  "error UnsupportedV4Action(uint8 action)", "error BadCommands()", "error AllowRevertNotAllowed()",
+  "error NativeNotAllowed()", "error VaultTooOld(uint64)", "error ApproveToNonPermit2(address spender)",
+  "error Permit2ToNonRouter(address spender)", "error TokenNotAllowed(address token)", "error HookNotAllowed(address hooks)",
+  "error RecipientNotVault(address recipient)", "error PayerNotVault()", "error BadDeadline(uint256 deadline)",
+  "error BadPath()", "error BadAmount()", "error AmountTooLarge(address token,uint256 amount,uint256 max)",
+  "error PriceTooLow(uint256 minimumOut,uint256 required)", "error PriceTooHigh(uint256 maximumIn,uint256 allowed)",
+  "error StalePrice(address token)", "error BadPrice(address token)",
+  "error BalanceCheckFailed(address token,int256 actual,int256 required)", "error RecipientNotAllowed(address recipient)",
+];
+const ERC20_ABI = ["function approve(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)"];
+const PERMIT2_ABI = ["function approve(address token,address spender,uint160 amount,uint48 expiration)"];
+const ROUTER_ABI = [
+  "function execute(bytes commands,bytes[] inputs,uint256 deadline) payable",
+  "error V4TooLittleReceived(uint256 minAmountOutReceived,uint256 amountReceived)",
+];
+
+// v4 actions / Universal Router command
+const V4_SWAP = 0x10, SWAP_EXACT_IN_SINGLE = 0x06, SETTLE_ALL = 0x0c, TAKE = 0x0e, TAKE_ALL = 0x0f;
+
+export const SCENARIOS = {
+  safe: {
+    title: "Safe swap: 2 dUSD → WETH on Uniswap v4",
+    expect: "passes",
+  },
+  thief: {
+    title: "Attack: send the swap output to a thief",
+    expect: "UnsupportedV4Action",
+  },
+  anyPrice: {
+    title: "Attack: sell at any price (minimum out = 1)",
+    expect: "PriceTooLow",
+  },
+};
+
+export function makeDemo(ethers) {
+  const coder = ethers.AbiCoder.defaultAbiCoder();
+  const vaultI = new ethers.Interface(VAULT_ABI);
+  const guardI = new ethers.Interface(GUARD_ABI);
+  const routerI = new ethers.Interface(ROUTER_ABI);
+  const erc20I = new ethers.Interface(ERC20_ABI);
+  const permit2I = new ethers.Interface(PERMIT2_ABI);
+
+  const poolKey = () => {
+    const wethFirst = CFG.weth.toLowerCase() < CFG.dusd.toLowerCase();
+    return {
+      c0: wethFirst ? CFG.weth : CFG.dusd,
+      c1: wethFirst ? CFG.dusd : CFG.weth,
+      zeroForOne: !wethFirst, // dUSD in
+    };
+  };
+
+  function v4SwapInput(amountIn, minOut, lastAction, takeTo) {
+    const k = poolKey();
+    const actions = ethers.solidityPacked(["uint8", "uint8", "uint8"], [SWAP_EXACT_IN_SINGLE, SETTLE_ALL, lastAction]);
+    const swap = coder.encode(
+      ["tuple(tuple(address,address,uint24,int24,address),bool,uint128,uint128,uint256,bytes)"],
+      [[[k.c0, k.c1, CFG.fee, CFG.tickSpacing, ethers.ZeroAddress], k.zeroForOne, amountIn, minOut, 0n, "0x"]],
+    );
+    const settle = coder.encode(["address", "uint256"], [CFG.dusd, amountIn]);
+    const last = lastAction === TAKE
+      ? coder.encode(["address", "address", "uint256"], [CFG.weth, takeTo, 0n])
+      : coder.encode(["address", "uint256"], [CFG.weth, minOut]);
+    return coder.encode(["bytes", "bytes[]"], [actions, [swap, settle, last]]);
+  }
+
+  /** approve(Permit2) -> Permit2.approve(router) -> router.execute(V4_SWAP) -> both allowances back to 0 */
+  function buildCalls(kind, amountIn, minOut, now) {
+    const soon = BigInt(now + 5 * 60);
+    let input;
+    if (kind === "safe") input = v4SwapInput(amountIn, minOut, TAKE_ALL);
+    else if (kind === "thief") input = v4SwapInput(amountIn, minOut, TAKE, CFG.thief);
+    else if (kind === "anyPrice") input = v4SwapInput(amountIn, 1n, TAKE_ALL);
+    else throw new Error("unknown scenario");
+    const routerCall = routerI.encodeFunctionData("execute", ["0x10", [input], soon]);
+    return [
+      { target: CFG.dusd, value: 0n, data: erc20I.encodeFunctionData("approve", [CFG.permit2, amountIn]) },
+      { target: CFG.permit2, value: 0n, data: permit2I.encodeFunctionData("approve", [CFG.dusd, CFG.router, amountIn, soon]) },
+      { target: CFG.router, value: 0n, data: routerCall },
+      { target: CFG.permit2, value: 0n, data: permit2I.encodeFunctionData("approve", [CFG.dusd, CFG.router, 0n, 0n]) },
+      { target: CFG.dusd, value: 0n, data: erc20I.encodeFunctionData("approve", [CFG.permit2, 0n]) },
+    ];
+  }
+
+  function typedData(agent, calls, nonce, deadline) {
+    return {
+      domain: { name: "EPK Vault", version: "2", chainId: CFG.chainId, verifyingContract: CFG.vault },
+      types: {
+        Execute: [
+          { name: "policyId", type: "uint256" }, { name: "agent", type: "address" }, { name: "calls", type: "Call[]" },
+          { name: "nonce", type: "uint256" }, { name: "deadline", type: "uint256" },
+        ],
+        Call: [{ name: "target", type: "address" }, { name: "value", type: "uint256" }, { name: "data", type: "bytes" }],
+      },
+      value: { policyId: CFG.policyId, agent, calls, nonce, deadline },
+    };
+  }
+
+  function executeData(calls, deadline, signature) {
+    return vaultI.encodeFunctionData("execute", [CFG.policyId, calls, deadline, signature, "0x"]);
+  }
+
+  /** Turns revert data into a readable verdict (guard, vault or router error). */
+  function explain(data) {
+    if (!data || data === "0x") return { name: "Reverted", args: [] };
+    for (const iface of [guardI, vaultI, routerI]) {
+      try {
+        const e = iface.parseError(data);
+        if (e) return { name: e.name, args: e.args.map(String) };
+      } catch (_) { /* next */ }
+    }
+    return { name: "Unknown error", args: [data.slice(0, 10)] };
+  }
+
+  function revertData(err) {
+    return err?.data ?? err?.info?.error?.data ?? err?.error?.data ?? err?.revert?.data ?? null;
+  }
+
+  async function quote(provider, amountIn) {
+    const g = new ethers.Contract(CFG.guard, GUARD_ABI, provider);
+    return g.minimumOut(CFG.dusd, CFG.weth, amountIn);
+  }
+
+  async function balances(provider) {
+    const d = new ethers.Contract(CFG.dusd, ERC20_ABI, provider);
+    const w = new ethers.Contract(CFG.weth, ERC20_ABI, provider);
+    return { dusd: await d.balanceOf(CFG.vault), weth: await w.balanceOf(CFG.vault) };
+  }
+
+  async function nonce(provider) {
+    return new ethers.Contract(CFG.vault, VAULT_ABI, provider).nonces(CFG.policyId);
+  }
+
+  /** eth_call the signed batch: null when it would pass, else the decoded refusal. */
+  async function simulate(provider, from, data) {
+    try {
+      await provider.call({ from, to: CFG.vault, data });
+      return null;
+    } catch (err) {
+      return explain(revertData(err));
+    }
+  }
+
+  return { buildCalls, typedData, executeData, explain, quote, balances, nonce, simulate, revertData };
+}

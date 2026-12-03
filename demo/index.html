@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>EPK Uniswap Guard — live demo</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0b0d12; --panel: #141821; --line: #252b38; --text: #eef1f7; --muted: #8b93a7;
+    --pink: #ff3fa4; --green: #22c55e; --red: #ef4444; --gold: #f5b942;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 Inter, system-ui, sans-serif; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 28px 16px 60px; }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  h1 { font-size: 28px; font-weight: 800; margin: 0; letter-spacing: -0.02em; }
+  h1 span { color: var(--pink); }
+  .sub { color: var(--muted); margin: 6px 0 0; }
+  button { font: 600 15px Inter, sans-serif; border: 0; border-radius: 12px; padding: 12px 18px; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  #connect { background: var(--text); color: var(--bg); }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 12px; margin: 24px 0; }
+  .card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+  .label { color: var(--muted); font-size: 13px; text-transform: uppercase; letter-spacing: .06em; }
+  .big { font-size: 24px; font-weight: 800; margin-top: 4px; }
+  .mono { font-family: "JetBrains Mono", monospace; font-size: 13px; word-break: break-all; }
+  .flow { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+  .flow b { color: var(--text); }
+  .scen { display: grid; gap: 12px; }
+  .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+  .row h3 { margin: 0; font-size: 18px; }
+  .row p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .go { background: var(--pink); color: #fff; min-width: 190px; }
+  .go.safe { background: var(--green); }
+  .verdict { margin-top: 12px; border-radius: 12px; padding: 12px 14px; display: none; }
+  .verdict.ok { display: block; background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.5); }
+  .verdict.no { display: block; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.55); }
+  .verdict.wait { display: block; background: rgba(245,185,66,.10); border: 1px solid rgba(245,185,66,.45); }
+  .verdict .t { font-weight: 800; font-size: 18px; }
+  .verdict a { color: var(--text); }
+  footer { color: var(--muted); font-size: 13px; margin-top: 28px; }
+  footer a { color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>EPK <span>Uniswap</span> Guard</h1>
+      <p class="sub">An AI agent's vault trades on real Uniswap v4. Every batch is checked before it runs — even one the owner signs.</p>
+    </div>
+    <button id="connect">Connect MetaMask</button>
+  </header>
+
+  <div class="grid">
+    <div class="card"><div class="label">Vault dUSD</div><div class="big" id="bDusd">—</div></div>
+    <div class="card"><div class="label">Vault WETH</div><div class="big" id="bWeth">—</div></div>
+    <div class="card"><div class="label">Guard minimum for 2 dUSD</div><div class="big" id="quote">—</div><div class="label">Chainlink price − 1 %</div></div>
+    <div class="card"><div class="label">Signer</div><div class="mono" id="who">not connected</div></div>
+  </div>
+
+  <p class="flow">Each button builds a batch: <b>approve Permit2</b> → <b>Permit2 → Universal Router</b> → <b>Universal Router: V4_SWAP</b> → <b>revoke both</b>.
+    You sign it in MetaMask (EIP-712), the page asks the chain whether the vault would run it, then sends it.</p>
+
+  <div class="scen">
+    <div class="card">
+      <div class="row">
+        <div><h3>1 · Safe swap</h3><p>2 dUSD → WETH in a Uniswap v4 pool, output back to the vault, minimum at the Chainlink price − 1 %.</p></div>
+        <button class="go safe" data-kind="safe" disabled>Sign &amp; send</button>
+      </div>
+      <div class="verdict" id="v-safe"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h3>2 · Attack: output to a thief</h3><p>Same swap, but the v4 <code>TAKE</code> action sends the WETH to another address.</p></div>
+        <button class="go" data-kind="thief" disabled>Sign &amp; send</button>
+      </div>
+      <div class="verdict" id="v-thief"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h3>3 · Attack: sell at any price</h3><p>Minimum output = 1 wei: an open invitation to a sandwich bot.</p></div>
+        <button class="go" data-kind="anyPrice" disabled>Sign &amp; send</button>
+      </div>
+      <div class="verdict" id="v-anyPrice"></div>
+    </div>
+  </div>
+
+  <footer>
+    Base Sepolia · Uniswap Universal Router 2.1.2 · Permit2 · v4 PoolManager · Chainlink ETH/USD, USDC/USD ·
+    dUSD is a demo dollar priced by Chainlink USDC/USD. Vault <a id="lVault" target="_blank"></a> ·
+    Guard <a id="lGuard" target="_blank"></a> ·
+    <a href="https://github.com/VOVAN1980/epk-integrations" target="_blank">source</a>
+  </footer>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
+<script type="module">
+import { CFG, makeDemo } from "./app.js";
+const E = window.ethers;
+const demo = makeDemo(E);
+const read = new E.JsonRpcProvider(CFG.rpc);
+const AMOUNT = 2_000_000n; // 2 dUSD
+let signer = null;
+
+const $ = (id) => document.getElementById(id);
+const short = (a) => a.slice(0, 6) + "…" + a.slice(-4);
+const link = (h, kind = "tx") => `${CFG.explorer}/${kind}/${h}`;
+for (const [id, a] of [["lVault", CFG.vault], ["lGuard", CFG.guard]]) { $(id).href = link(a, "address"); $(id).textContent = short(a); }
+
+const PLAIN = {
+  UnsupportedV4Action: "Only SWAP, SETTLE_ALL and TAKE_ALL are allowed inside V4_SWAP: the output can only go back to the vault.",
+  PriceTooLow: "The promised output is below the Chainlink fair price minus 1 %.",
+  RecipientNotVault: "Swap output must go to the vault.",
+  HookNotAllowed: "This v4 pool uses a hook that is not on the guard's list.",
+  BalanceCheckFailed: "After the batch, the vault did not receive what the swap promised.",
+};
+
+async function refresh() {
+  const b = await demo.balances(read);
+  $("bDusd").textContent = Number(E.formatUnits(b.dusd, 6)).toLocaleString("en", { maximumFractionDigits: 2 });
+  $("bWeth").textContent = Number(E.formatEther(b.weth)).toFixed(6);
+  $("quote").textContent = Number(E.formatEther(await demo.quote(read, AMOUNT))).toFixed(6) + " WETH";
+}
+
+async function connect() {
+  if (!window.ethereum) { alert("MetaMask not found"); return; }
+  await window.ethereum.request({ method: "eth_requestAccounts" });
+  try {
+    await window.ethereum.request({ method: "wallet_switchEthereumChain", params: [{ chainId: CFG.chainHex }] });
+  } catch (e) {
+    if (e.code !== 4902) throw e;
+    await window.ethereum.request({ method: "wallet_addEthereumChain", params: [{
+      chainId: CFG.chainHex, chainName: CFG.chainName, rpcUrls: [CFG.rpc],
+      nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, blockExplorerUrls: [CFG.explorer] }] });
+  }
+  signer = await new E.BrowserProvider(window.ethereum).getSigner();
+  $("who").textContent = await signer.getAddress();
+  $("connect").textContent = "Connected";
+  document.querySelectorAll(".go").forEach((b) => (b.disabled = false));
+}
+
+function show(kind, cls, html) { const v = $("v-" + kind); v.className = "verdict " + cls; v.innerHTML = html; }
+
+async function run(kind, btn) {
+  btn.disabled = true;
+  try {
+    const me = await signer.getAddress();
+    const now = (await read.getBlock("latest")).timestamp;
+    const minOut = await demo.quote(read, AMOUNT);
+    const calls = demo.buildCalls(kind, AMOUNT, minOut, now);
+    const deadline = BigInt(now + 3600);
+    const td = demo.typedData(me, calls, await demo.nonce(read), deadline);
+    show(kind, "wait", `<div class="t">1/3 · Sign the batch in MetaMask…</div>`);
+    const sig = await signer.signTypedData(td.domain, td.types, td.value);
+    const data = demo.executeData(calls, deadline, sig);
+    show(kind, "wait", `<div class="t">2/3 · Asking the chain: would the vault run it?</div>`);
+    const verdict = await demo.simulate(read, me, data);
+    const pre = verdict
+      ? `<div class="t">⛔ Refused by the guard: ${verdict.name}</div><div>${PLAIN[verdict.name] ?? ""}</div><div class="mono">${verdict.name}(${verdict.args.join(", ")})</div>`
+      : `<div class="t">✅ Guard: allowed</div>`;
+    show(kind, verdict ? "no" : "wait", pre + `<div>3/3 · Sending it anyway, so the result is on-chain — confirm in MetaMask.</div>`);
+    const tx = await signer.sendTransaction({ to: CFG.vault, data, gasLimit: 900_000n });
+    show(kind, verdict ? "no" : "wait", pre + `<div>Sent: <a target="_blank" href="${link(tx.hash)}">${short(tx.hash)}</a> — waiting…</div>`);
+    const r = await read.waitForTransaction(tx.hash);
+    const ok = r.status === 1;
+    show(kind, ok ? "ok" : "no",
+      pre.replace("✅ Guard: allowed", "✅ Swap done") +
+      `<div>${ok ? "Executed" : "Reverted on-chain — nothing left the vault"}: <a target="_blank" href="${link(tx.hash)}">${tx.hash}</a></div>`);
+    await refresh();
+  } catch (e) {
+    show(kind, "no", `<div class="t">Stopped</div><div class="mono">${(e.shortMessage || e.message || String(e)).slice(0, 300)}</div>`);
+  } finally { btn.disabled = false; }
+}
+
+$("connect").onclick = () => connect().catch((e) => alert(e.message));
+document.querySelectorAll(".go").forEach((b) => (b.onclick = () => run(b.dataset.kind, b)));
+refresh().catch(console.error);
+</script>
+</body>
+</html>
