@@ -256,14 +256,14 @@ contract UniswapGuardForkTest is Test {
     /// Full-range WETH/USDC pool at the Chainlink price.
     function _seedV4Pool() internal {
         V4PoolSeeder seeder = new V4PoolSeeder(POOL_MANAGER);
-        deal(WETH, address(seeder), 100e18);
-        deal(USDC, address(seeder), 300_000e6);
+        deal(WETH, address(seeder), 600e18);
+        deal(USDC, address(seeder), 1_000_000e6);
         uint256 ethUsd = guard.price(WETH);
         uint256 usdcUsd = guard.price(USDC);
         // raw USDC units per raw WETH unit, as a Q192 number
         uint256 priceX192 = Math.mulDiv(ethUsd * 1e6, 2 ** 192, usdcUsd * 1e18);
         uint160 sqrtPriceX96 = uint160(Math.sqrt(priceX192));
-        seeder.seed(_v4Key(address(0)), sqrtPriceX96, -887_270, 887_270, 2e15);
+        seeder.seed(_v4Key(address(0)), sqrtPriceX96, -887_270, 887_270, 2e16); // about 500 WETH + 800,000 USDC
     }
 
     function _v4SwapIn(PoolKeyLike memory key, uint128 amountIn, uint128 minOut, uint8 lastAction, address takeTo)
