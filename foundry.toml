@@ -13,3 +13,11 @@ remappings = [
   "epk/=lib/ibiti-epk-core/contracts/",
   "@openzeppelin/contracts/=lib/ibiti-epk-core/lib/openzeppelin-contracts/contracts/",
 ]
+# EPK core is size-optimized exactly as in ibiti-epk-core (EIP-170)
+additional_compiler_profiles = [{ name = "v2-size", via_ir = true, optimizer = true, optimizer_runs = 1 }]
+compilation_restrictions = [
+  { paths = "lib/ibiti-epk-core/contracts/v2/**", max_optimizer_runs = 1 },
+]
+
+[lint]
+lint_on_build = false
