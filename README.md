@@ -1,4 +1,4 @@
-﻿# EPK Integrations
+# EPK Integrations
 
 Open-source modules that connect an EPK vault to outside protocols, so AI agents and trading bots can
 use them without being able to lose the vault's money.
@@ -17,11 +17,11 @@ Built during ETHGlobal Agentic Markets (Continuity Track). Not audited.
 
 | | Before the event | New in this repository |
 |---|---|---|
-| EPK vault (policies, agent sessions, limits, timelock, guard hooks) | yes вЂ” [`ibiti-epk-core`](https://github.com/VOVAN1980/ibiti-epk-core), tag `v2.4.0-testnet`, used here unchanged as a git submodule | вЂ” |
-| DexGuard for classic V2 / V3 `SwapRouter` calls | yes (same repository) | вЂ” |
+| EPK vault (policies, agent sessions, limits, timelock, guard hooks) | yes — [`ibiti-epk-core`](https://github.com/VOVAN1980/ibiti-epk-core), tag `v2.4.0-testnet`, used here unchanged as a git submodule | — |
+| DexGuard for classic V2 / V3 `SwapRouter` calls | yes (same repository) | — |
 | Universal Router command streams (V2, V3, **V4** swaps, Permit2, wrap / unwrap, sweep) | refused as unsupported | **Uniswap Guard** decodes and checks them |
-| v4 hooks | вЂ” | only pools without hooks or with listed hooks |
-| Permit2 approvals for a contract vault | вЂ” | checked: only to the Universal Router, capped amount, short expiry |
+| v4 hooks | — | only pools without hooks or with listed hooks |
+| Permit2 approvals for a contract vault | — | checked: only to the Universal Router, capped amount, short expiry |
 
 ## Uniswap Guard
 
@@ -45,10 +45,10 @@ Allowed trades (all pass, output checked against the Chainlink fair price minus 
 
 | Trade | Result |
 |---|---|
-| V3 exact input, 1,000 USDC в†’ WETH | 0.6233 WETH received, guaranteed minimum 0.6168 |
+| V3 exact input, 1,000 USDC → WETH | 0.6233 WETH received, guaranteed minimum 0.6168 |
 | V3 exact output, 0.1 WETH | paid within the guard's maximum |
-| V2 exact input, 100 USDC в†’ WETH | passes |
-| **V4** exact input single, 1,000 USDC в†’ WETH (no-hook pool on the real PoolManager) | 0.6218 WETH received |
+| V2 exact input, 100 USDC → WETH | passes |
+| **V4** exact input single, 1,000 USDC → WETH (no-hook pool on the real PoolManager) | 0.6218 WETH received |
 | AI-agent session key, inside the owner's envelope | passes |
 
 Attacks (all refused):
@@ -96,9 +96,9 @@ Three batches signed (EIP-712) and sent from the founder's wallet:
 
 | Batch | Transaction | Result |
 |---|---|---|
-| Safe swap, 2 dUSD в†’ WETH on Uniswap v4 | [`0x382aвЂ¦8271`](https://sepolia.basescan.org/tx/0x382a7b3488dbd754b7f51ac12ef8ed87b3f4738c5d3c116a50500c1d65488271) | success: 0.001243 WETH, guard minimum 0.001209 |
-| Attack: v4 `TAKE` of the output to a thief | [`0x70ddвЂ¦8c`](https://sepolia.basescan.org/tx/0x70dd72a0fc86ee5030edcd9c1ba46201c16507805d9f150f10c290351c5dde8c) | reverted `UnsupportedV4Action(14)` |
-| Attack: minimum output = 1 | [`0x0ae8вЂ¦52`](https://sepolia.basescan.org/tx/0x0ae867a6528158d22c31077b49dcced903a8e62e8cb7967e1cfe21826f9c2152) | reverted `PriceTooLow` |
+| Safe swap, 2 dUSD → WETH on Uniswap v4 | [`0x382a…8271`](https://sepolia.basescan.org/tx/0x382a7b3488dbd754b7f51ac12ef8ed87b3f4738c5d3c116a50500c1d65488271) | success: 0.001243 WETH, guard minimum 0.001209 |
+| Attack: v4 `TAKE` of the output to a thief | [`0x70dd…de8c`](https://sepolia.basescan.org/tx/0x70dd72a0fc86ee5030edcd9c1ba46201c16507805d9f150f10c290351c5dde8c) | reverted `UnsupportedV4Action(14)` |
+| Attack: minimum output = 1 | [`0x0ae8…2152`](https://sepolia.basescan.org/tx/0x0ae867a6528158d22c31077b49dcced903a8e62e8cb7967e1cfe21826f9c2152) | reverted `PriceTooLow` |
 
 Try it yourself: `python -m http.server 5178 --directory demo`, open http://localhost:5178 with MetaMask.
 Only the vault's policy signer can send batches; anyone can read the three recorded results.
