@@ -68,5 +68,5 @@ fixed gas limit, so each refusal is on-chain.
 | Attack: minimum output = 1 | `0x0ae867a6528158d22c31077b49dcced903a8e62e8cb7967e1cfe21826f9c2152` | 67,054,980 | **reverted** `PriceTooLow(1, 1212007876352544)`; vault balances unchanged |
 
 The demo page now shows these three under "Recorded on-chain", read live from the chain.
-Screenshots (local, for the video): `media/screens/2026-12-03-demo-page-top.jpg`,
-`media/screens/2026-12-03-demo-recorded-onchain.jpg`.
+Screenshots (local, Full HD, for the video, `media/screens/`): `2026-12-03-demo-top.png`, `2026-12-03-demo-full.png`
+(page with the three on-chain records), `2026-12-03-tests-22-pass.png` (22 / 22 tests), `2026-12-03-github-readme.png` (repository page).
