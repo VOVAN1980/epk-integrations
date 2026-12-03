@@ -47,6 +47,16 @@ const ROUTER_ABI = [
   "error V4TooLittleReceived(uint256 minAmountOutReceived,uint256 amountReceived)",
 ];
 
+/** Runs already recorded on Base Sepolia (sent from the founder's wallet 0xA2BD…E15f8, 2026-12-03). */
+export const RUNS = [
+  { kind: "safe", tx: "0x382a7b3488dbd754b7f51ac12ef8ed87b3f4738c5d3c116a50500c1d65488271",
+    verdict: "allowed", result: "2 dUSD → 0.001243 WETH (guard minimum 0.001209)" },
+  { kind: "thief", tx: "0x70dd72a0fc86ee5030edcd9c1ba46201c16507805d9f150f10c290351c5dde8c",
+    verdict: "UnsupportedV4Action(14)", result: "reverted — nothing left the vault" },
+  { kind: "anyPrice", tx: "0x0ae867a6528158d22c31077b49dcced903a8e62e8cb7967e1cfe21826f9c2152",
+    verdict: "PriceTooLow(1, 1212007876352544)", result: "reverted — nothing left the vault" },
+];
+
 // v4 actions / Universal Router command
 const V4_SWAP = 0x10, SWAP_EXACT_IN_SINGLE = 0x06, SETTLE_ALL = 0x0c, TAKE = 0x0e, TAKE_ALL = 0x0f;
 

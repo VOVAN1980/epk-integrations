@@ -55,3 +55,18 @@ only simulated: safe swap passes; "output to a thief" → `UnsupportedV4Action(1
 
 Demo page: `demo/index.html` (run `python -m http.server 5178 --directory demo`, open in a browser with
 MetaMask on Base Sepolia).
+
+## 2026-12-03 — the three demo batches recorded on Base Sepolia (~23:15)
+
+Signed (EIP-712) and sent from the founder's wallet `0xA2BD…E15f8`. Attacks were sent on purpose with a
+fixed gas limit, so each refusal is on-chain.
+
+| Batch | Tx | Block | Result |
+|---|---|---|---|
+| Safe swap: 2 dUSD → WETH, Uniswap v4 | `0x382a7b3488dbd754b7f51ac12ef8ed87b3f4738c5d3c116a50500c1d65488271` | 67,054,913 | **success**: 2 dUSD → **0.001243 WETH**; guard minimum 0.001209; gas 466,754 |
+| Attack: v4 `TAKE` of the output to a thief | `0x70dd72a0fc86ee5030edcd9c1ba46201c16507805d9f150f10c290351c5dde8c` | 67,054,947 | **reverted** `UnsupportedV4Action(14)`; vault balances unchanged |
+| Attack: minimum output = 1 | `0x0ae867a6528158d22c31077b49dcced903a8e62e8cb7967e1cfe21826f9c2152` | 67,054,980 | **reverted** `PriceTooLow(1, 1212007876352544)`; vault balances unchanged |
+
+The demo page now shows these three under "Recorded on-chain", read live from the chain.
+Screenshots (local, for the video): `media/screens/2026-12-03-demo-page-top.jpg`,
+`media/screens/2026-12-03-demo-recorded-onchain.jpg`.

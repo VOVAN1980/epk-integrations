@@ -4,3 +4,4 @@ broadcast/
 .env
 *.key
 node_modules/
+media/

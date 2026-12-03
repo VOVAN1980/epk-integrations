@@ -88,6 +88,10 @@
     </div>
   </div>
 
+  <h2 style="margin:32px 0 12px;font-size:20px">Recorded on-chain</h2>
+  <p class="flow">The same three batches, signed and sent from the founder's wallet. Status is read live from Base Sepolia.</p>
+  <div class="scen" id="runs"></div>
+
   <footer>
     Base Sepolia · Uniswap Universal Router 2.1.2 · Permit2 · v4 PoolManager · Chainlink ETH/USD, USDC/USD ·
     dUSD is a demo dollar priced by Chainlink USDC/USD. Vault <a id="lVault" target="_blank"></a> ·
@@ -98,7 +102,7 @@
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/ethers/6.13.4/ethers.umd.min.js"></script>
 <script type="module">
-import { CFG, makeDemo } from "./app.js";
+import { CFG, RUNS, SCENARIOS, makeDemo } from "./app.js";
 const E = window.ethers;
 const demo = makeDemo(E);
 const read = new E.JsonRpcProvider(CFG.rpc);
@@ -178,6 +182,22 @@ async function run(kind, btn) {
 $("connect").onclick = () => connect().catch((e) => alert(e.message));
 document.querySelectorAll(".go").forEach((b) => (b.onclick = () => run(b.dataset.kind, b)));
 refresh().catch(console.error);
+
+async function showRuns() {
+  const box = $("runs");
+  for (const r of RUNS) {
+    const rc = await read.getTransactionReceipt(r.tx);
+    const ok = rc && rc.status === 1;
+    const div = document.createElement("div");
+    div.className = "card";
+    div.innerHTML = `<div class="row"><div><h3>${ok ? "✅" : "⛔"} ${SCENARIOS[r.kind].title}</h3>
+      <p>Guard verdict: <b>${r.verdict}</b> · ${r.result}</p>
+      <p class="mono">block ${rc ? rc.blockNumber : "?"} · from ${rc ? short(rc.from) : "?"} · status ${ok ? "success" : "reverted"} ·
+      <a style="color:inherit" target="_blank" href="${link(r.tx)}">${short(r.tx)}</a></p></div></div>`;
+    box.appendChild(div);
+  }
+}
+showRuns().catch(console.error);
 </script>
 </body>
 </html>
