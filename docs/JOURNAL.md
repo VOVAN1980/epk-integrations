@@ -69,4 +69,4 @@ fixed gas limit, so each refusal is on-chain.
 
 The demo page now shows these three under "Recorded on-chain", read live from the chain.
 Screenshots (local, Full HD, for the video, `media/screens/`): `2026-12-03-demo-top.png`, `2026-12-03-demo-full.png`
-(page with the three on-chain records), `2026-12-03-tests-22-pass.png` (22 / 22 tests), `2026-12-03-github-readme.png` (repository page).
+(page with the three on-chain records), `2026-12-03-tests-22-pass.png` (22 / 22 tests), `2026-12-03-github-readme.png` (repository page), `2026-12-03-basescan-1-safe-swap-success.jpg` (BaseScan: Success, 2 dUSD vault → PoolManager, 0.00124319 WETH PoolManager → vault), `2026-12-03-basescan-2-thief-fail.jpg`, `2026-12-03-basescan-3-anyprice-fail.jpg` (BaseScan: Fail, execution reverted).
