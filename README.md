@@ -14,9 +14,9 @@ immutable **guard**: it can only refuse, it never moves funds and holds no permi
 
 Built during ETHGlobal Agentic Markets (Continuity Track). Not audited.
 
-**Before this event:** EPK was built for an earlier hackathon — BNB Chain × DoraHacks
-([BUIDL 39567](https://dorahacks.io/buidl/39567/)) — and runs on BNB Smart Chain testnet
-([`ibiti-epk-core`](https://github.com/VOVAN1980/ibiti-epk-core)). **During this event:** everything in this
+**Before this event:** EPK was built for an earlier hackathon — BNB Chain × DoraHacks OpenClaw (2026),
+[DoraHacks BUIDL 39567](https://dorahacks.io/buidl/39567/), [demo video](https://www.youtube.com/watch?v=R7NdbxcQ70o) —
+and runs on BNB Smart Chain testnet and opBNB testnet ([`ibiti-epk-core`](https://github.com/VOVAN1980/ibiti-epk-core)). **During this event:** everything in this
 repository, from the first commit (2026-12-03 20:37 Berlin, after hacking opened) — see the
 [commit history](https://github.com/VOVAN1980/epk-integrations/commits/main). The EPK core is a pinned,
 unchanged submodule.
