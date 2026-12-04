@@ -1,0 +1,82 @@
+[
+  {
+    "id": "safe-associate",
+    "title": "Vault associates hUSD through the Hedera Token Service",
+    "tx": "0xea8c7a0e610f35a3702b0683e161af4bfe9feafba638504ca92aaa89d0f9567a",
+    "status": "success",
+    "verdict": "allowed",
+    "block": 43921255,
+    "journalSeq": 1,
+    "link": "https://hashscan.io/testnet/transaction/0xea8c7a0e610f35a3702b0683e161af4bfe9feafba638504ca92aaa89d0f9567a"
+  },
+  {
+    "id": "fund",
+    "title": "Founder sends 1,000 hUSD to the vault (plain token transfer)",
+    "tx": "0x4b95b6dcc7f5b02d9ece768815d1ee8abcde587b7ca0c1c11b576c4778edf67e",
+    "status": "success",
+    "verdict": "allowed",
+    "block": 43921259,
+    "journalSeq": 2,
+    "link": "https://hashscan.io/testnet/transaction/0x4b95b6dcc7f5b02d9ece768815d1ee8abcde587b7ca0c1c11b576c4778edf67e"
+  },
+  {
+    "id": "safe-hbar",
+    "title": "Vault pays 5 HBAR to the founder (under the $0.50 cap)",
+    "tx": "0x09a63a705e36a2cc4fe84fb72465c34c6b43f2538e73ad0ac6f6fa9e8e570e69",
+    "status": "success",
+    "verdict": "allowed",
+    "block": 43921265,
+    "journalSeq": 3,
+    "link": "https://hashscan.io/testnet/transaction/0x09a63a705e36a2cc4fe84fb72465c34c6b43f2538e73ad0ac6f6fa9e8e570e69"
+  },
+  {
+    "id": "safe-hts-transfer",
+    "title": "Vault sends 25 hUSD to the founder through HTS transferToken",
+    "tx": "0x05cfd201e5363e7a01e85d400a4e1338d62d2b85b5630c3f8c06e609849e5fe9",
+    "status": "success",
+    "verdict": "allowed",
+    "block": 43921271,
+    "journalSeq": 4,
+    "link": "https://hashscan.io/testnet/transaction/0x05cfd201e5363e7a01e85d400a4e1338d62d2b85b5630c3f8c06e609849e5fe9"
+  },
+  {
+    "id": "attack-hts-approve",
+    "title": "Attack: HTS approve — the thief may spend all the vault's hUSD later",
+    "tx": "0x86d40ecf1f3ea74b747e028cf971a4d24075e0d0d524c4c956e5cd92cd11f305",
+    "status": "reverted",
+    "verdict": "HtsCallNotAllowed(0xe1f21c67)",
+    "block": 43921277,
+    "journalSeq": 5,
+    "link": "https://hashscan.io/testnet/transaction/0x86d40ecf1f3ea74b747e028cf971a4d24075e0d0d524c4c956e5cd92cd11f305"
+  },
+  {
+    "id": "attack-hbar-allowance",
+    "title": "Attack: Account Service hbarApprove — the thief may spend the vault's HBAR later",
+    "tx": "0x47dcf990a619e4cd1380a3c85b4d425971465957f737a9db4d797f7a225e4a44",
+    "status": "reverted",
+    "verdict": "SystemContractNotAllowed(0x000000000000000000000000000000000000016a)",
+    "block": 43921284,
+    "journalSeq": 6,
+    "link": "https://hashscan.io/testnet/transaction/0x47dcf990a619e4cd1380a3c85b4d425971465957f737a9db4d797f7a225e4a44"
+  },
+  {
+    "id": "attack-over-cap",
+    "title": "Attack: pay 15 HBAR in one batch (above the $0.50 cap)",
+    "tx": "0x124d63e4dba99bdb7b28b6b8dfea684def42e1b19bcc2140ea5be16151776bb5",
+    "status": "reverted",
+    "verdict": "HbarAboveUsdCap(1500000000, 1038342528)",
+    "block": 43921290,
+    "journalSeq": 7,
+    "link": "https://hashscan.io/testnet/transaction/0x124d63e4dba99bdb7b28b6b8dfea684def42e1b19bcc2140ea5be16151776bb5"
+  },
+  {
+    "id": "attack-hts-to-thief",
+    "title": "Attack: HTS transferToken of 100 hUSD to the thief",
+    "tx": "0x3c7ef9952a53d87b3e5b24e5e6b368784b37720462740f81b4f4fff339c83cba",
+    "status": "reverted",
+    "verdict": "RecipientNotAllowed(0x000000000000000000000000000000000000dEaD)",
+    "block": 43921296,
+    "journalSeq": 8,
+    "link": "https://hashscan.io/testnet/transaction/0x3c7ef9952a53d87b3e5b24e5e6b368784b37720462740f81b4f4fff339c83cba"
+  }
+]

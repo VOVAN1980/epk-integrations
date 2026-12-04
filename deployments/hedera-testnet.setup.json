@@ -1,0 +1,8 @@
+{
+  "network": "hedera-testnet",
+  "owner": "0xA2BD166173925E5b8E640f091b0f3bEcBbBE15f8",
+  "ownerAccountId": "0.0.11728694",
+  "husdTokenId": "0.0.11728812",
+  "husd": "0x0000000000000000000000000000000000b2f7ac",
+  "journalTopicId": "0.0.11728813"
+}

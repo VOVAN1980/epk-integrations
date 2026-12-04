@@ -1,0 +1,9 @@
+{
+  "capUsdCents": 50,
+  "chainId": 296,
+  "guard": "0x73a79604Bc39b1f6B57Cc68159EE3fc041Ac7Dd9",
+  "husd": "0x0000000000000000000000000000000000B2f7aC",
+  "owner": "0xA2BD166173925E5b8E640f091b0f3bEcBbBE15f8",
+  "policyId": 0,
+  "vault": "0xfCe38e5117257Df1a24dFF7bC93553b3Cc60c977"
+}
