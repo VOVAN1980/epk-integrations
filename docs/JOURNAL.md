@@ -120,3 +120,15 @@ the guard asked for the fair Chainlink minimum, the stale pool could not pay it.
 arbitrage bot once from the founder's wallet: sqrtPrice 3,180,928,304,396,911,500,794,340 → 3,157,585,576,562,301,860,048,240
 (the Chainlink target), last tx `0xb12cb0de3cbaad9ca343a09dcbc78c603090d5e5dfc94bcafab9b4e372c1da6d`. After it: safe swap passes (minimum 0.001247 WETH for 2 dUSD), "thief" →
 `UnsupportedV4Action(14)`, "any price" → `PriceTooLow`.
+
+## 2026-12-04 — Demo video final (evening)
+
+- 2:20, 1920×1080, 30 fps, 23 scenes; every on-chain claim is followed by the real BaseScan / HashScan page.
+- Narration: a human voice read from the script (no text-to-speech), recorded and edited in Premiere Pro by the
+  founder's family. The recording came without pauses; it was split into the 23 phrases by aligning speech-recognition
+  word timings (faster-whisper, local) with the script and snapping to the editor's own splice points. Every cut phrase
+  was transcribed again to check that no word was cut.
+- Time-stretching the voice was tried and dropped (it sounds like an echo); the pace comes from short breaths at the
+  splice points and scene lengths instead. Loudness -16 LUFS, music ducked under the voice.
+- Scene changes after review: narration line 21 now says "We record the demo results in a public Hedera journal.";
+  the funding transaction in the Hedera results table is marked SETUP (three safe vault actions, four refused attacks).
