@@ -1,0 +1,87 @@
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.24;
+
+import "forge-std/Script.sol";
+
+import {EPKVault} from "epk/v2/EPKVault.sol";
+import {EPKVaultFactory} from "epk/v2/EPKVaultFactory.sol";
+import {EPKRegistry} from "epk/v2/EPKRegistry.sol";
+
+import {HederaGuard} from "../contracts/hedera/HederaGuard.sol";
+
+/// Live demo on Hedera testnet: a real EPK vault (ibiti-epk-core 2.4.0, unchanged) guarded by HederaGuard.
+/// The HTS token (HUSD) is created first with the Hedera SDK (script/hedera/setup.mjs). The founder's wallet
+/// (DEMO_OWNER) is the policy signer, the agent and the only payout destination.
+///
+/// The script makes no call to a system contract or to the HTS token, so the relay's simulation works.
+///
+///   DEPLOYER_PK=... DEMO_OWNER=0x... DEMO_GUARDIAN1=0x... DEMO_GUARDIAN2=0x... HUSD=0x... \
+///   forge script script/DeployHederaTestnet.s.sol --tc DeployHederaTestnet --rpc-url https://testnet.hashio.io/api --broadcast
+contract DeployHederaTestnet is Script {
+    address constant HTS = address(0x167);
+    address constant ACCOUNT_SERVICE = address(0x16a);
+
+    bytes4 constant HTS_ASSOCIATE_TOKEN = 0x49146bde;
+    bytes4 constant HTS_TRANSFER_TOKEN = 0xeca36917;
+    bytes4 constant HTS_APPROVE = 0xe1f21c67;
+    bytes4 constant HAS_HBAR_APPROVE = 0xa0918464;
+    bytes4 constant ERC20_TRANSFER = 0xa9059cbb;
+    bytes4 constant FACADE_ASSOCIATE = 0x0a754de6;
+
+    uint256 constant TINYBAR = 1; // inside the EVM, HBAR amounts are tinybars (1 HBAR = 1e8)
+    uint256 constant HBAR = 1e8 * TINYBAR;
+
+    function run() external {
+        uint256 pk = vm.envUint("DEPLOYER_PK");
+        address owner = vm.envAddress("DEMO_OWNER");
+        address husd = vm.envAddress("HUSD");
+        uint256 capCents = vm.envOr("CAP_CENTS", uint256(50)); // $0.50 of HBAR per batch
+        // a transaction's value is in weibars (18 decimals) on the JSON-RPC side: 10e18 = 10 HBAR
+        uint256 fundWeibars = vm.envOr("VAULT_HBAR_WEIBARS", uint256(10e18));
+
+        vm.startBroadcast(pk);
+        address[] memory listed = new address[](1);
+        listed[0] = husd;
+        HederaGuard guard = new HederaGuard(listed, capCents);
+        (EPKVault vault, uint256 pid) = _vault(owner, address(guard), husd);
+        (bool ok,) = payable(address(vault)).call{value: fundWeibars}("");
+        require(ok, "fund");
+        vm.stopBroadcast();
+
+        string memory j = "deploy";
+        vm.serializeUint(j, "chainId", block.chainid);
+        vm.serializeAddress(j, "husd", husd);
+        vm.serializeAddress(j, "guard", address(guard));
+        vm.serializeAddress(j, "vault", address(vault));
+        vm.serializeUint(j, "policyId", pid);
+        vm.serializeUint(j, "capUsdCents", capCents);
+        string memory out = vm.serializeAddress(j, "owner", owner);
+        vm.writeJson(out, "./deployments/hedera-testnet.json");
+    }
+
+    function _vault(address owner, address guard, address husd) internal returns (EPKVault vault, uint256 pid) {
+        EPKVault impl = new EPKVault();
+        EPKRegistry registry = new EPKRegistry(msg.sender, address(impl), address(0));
+        EPKVaultFactory factory = new EPKVaultFactory(address(impl), address(registry));
+        address[] memory g = new address[](2);
+        g[0] = vm.envAddress("DEMO_GUARDIAN1");
+        g[1] = vm.envAddress("DEMO_GUARDIAN2");
+        vault = EPKVault(payable(factory.createVault(g, 1 hours, address(0), bytes32("ethglobal-hedera-demo"))));
+
+        vault.setAsset(address(0), uint128(100 * HBAR), 1 days, type(uint128).max); // HBAR
+        vault.setAsset(husd, 10_000e6, 1 days, type(uint128).max);
+        vault.addDestination(owner);
+
+        pid = vault.createPolicy(owner, 0, uint128(100 * HBAR), guard);
+        vault.setAgent(pid, owner, true, 0);
+        // The vault allowlists target + selector; HederaGuard reads the arguments.
+        vault.setCall(pid, HTS, HTS_ASSOCIATE_TOKEN, true);
+        vault.setCall(pid, HTS, HTS_TRANSFER_TOKEN, true);
+        vault.setCall(pid, HTS, HTS_APPROVE, true);
+        vault.setCall(pid, ACCOUNT_SERVICE, HAS_HBAR_APPROVE, true);
+        vault.setCall(pid, husd, ERC20_TRANSFER, true);
+        vault.setCall(pid, husd, FACADE_ASSOCIATE, true);
+        vault.setCall(pid, owner, bytes4(0), true); // plain HBAR payouts to the owner
+        vault.finalizeSetup();
+    }
+}

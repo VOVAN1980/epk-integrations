@@ -161,9 +161,10 @@ contract HederaGuard is IEPKGuardHooks {
     }
 
     /// @dev Converts the dollar cap to tinybars with the network's current exchange rate (1 cent = 1e8 tinycents).
-    function _maxTinybars() internal view returns (uint256 tinybars) {
+    ///      The Exchange Rate system contract's functions are not `view`, so it is called, not static-called.
+    function _maxTinybars() internal returns (uint256 tinybars) {
         (bool ok, bytes memory ret) =
-            EXCHANGE_RATE.staticcall(abi.encodeWithSelector(TINYCENTS_TO_TINYBARS, maxUsdCentsPerBatch * 1e8));
+            EXCHANGE_RATE.call(abi.encodeWithSelector(TINYCENTS_TO_TINYBARS, maxUsdCentsPerBatch * 1e8));
         if (!ok || ret.length < 32) revert ExchangeRateUnavailable();
         tinybars = abi.decode(ret, (uint256));
         if (tinybars == 0) revert ExchangeRateUnavailable();
@@ -173,8 +174,8 @@ contract HederaGuard is IEPKGuardHooks {
     // Views
     // ---------------------------------------------------------------------
 
-    /// @notice The per-batch HBAR cap in tinybars at the current network exchange rate.
-    function maxTinybarsPerBatch() external view returns (uint256) {
+    /// @notice The per-batch HBAR cap in tinybars at the current network exchange rate (read it with eth_call).
+    function maxTinybarsPerBatch() external returns (uint256) {
         return _maxTinybars();
     }
 

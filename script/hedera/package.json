@@ -1,0 +1,10 @@
+{
+  "name": "epk-hedera-demo",
+  "private": true,
+  "type": "module",
+  "description": "Hedera testnet demo for the EPK HederaGuard: HTS token, HCS journal, signed vault batches",
+  "dependencies": {
+    "@hashgraph/sdk": "^2.60.0",
+    "ethers": "6.13.4"
+  }
+}
