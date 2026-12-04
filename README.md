@@ -203,13 +203,12 @@ After the run the vault holds 975 hUSD and 5 HBAR: only the allowed payouts left
 
 ## What comes next
 
-1. **Independent audit** of the EPK core (frozen for it at `v2.4.0-testnet`) and of these guards.
-2. **Hedera:** list SaucerSwap (Hedera's Uniswap-style DEX) routes in the guard so an agent can trade HTS tokens
-   from the vault; per-token dollar caps through the same Exchange Rate contract; an option to require the
-   HCS journal entry before a batch counts as done.
-3. **Uniswap:** Trading API quotes passed straight through the guard; a list of audited v4 hooks allowed by default;
-   Unichain and other chains where the Universal Router 2.1.x is deployed.
-4. **Mainnet** only after the audit — on Base and Hedera first.
+Direction, not promises:
+
+1. **Next step: an independent audit** of the EPK core (frozen for it at `v2.4.0-testnet`) and of these guards.
+2. **Candidate integrations:** SaucerSwap (Hedera's DEX) routes in the Hedera Guard, so an agent can trade HTS tokens
+   from the vault; Uniswap Trading API quotes passed through the Uniswap Guard.
+3. **Mainnet:** whether and where (Base, Hedera) is decided after the audit.
 
 ## AI attribution
 

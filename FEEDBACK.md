@@ -18,13 +18,16 @@ agent from a smart-contract vault, before they run.
 
 ## What was hard
 
-- **Input layouts change between router releases.** 2.1.x adds `uint256[] minHopPriceX36` to the
-  V2 / V3 swap inputs and to the v4 swap parameter structs (`IV4Router.ExactInputSingleParams` etc.).
-  An integrator decoding calldata (security tools, wallets, guards, indexers) must know the exact
-  release. A per-release table of input layouts in the docs would help a lot.
-- **Smart-contract wallets and Permit2.** The common examples use `PERMIT2_PERMIT` with an off-chain
-  signature. A contract vault cannot sign; it has to call `Permit2.approve` itself. A short "contract
-  wallet / AA / vault" recipe (approve → Permit2.approve → execute → revoke) would save time.
+- **Input layouts change between router releases.** 2.1.x adds a per-hop price floor: `uint256[] minHopPriceX36`
+  as a sixth field of the V2 / V3 swap inputs, a single `uint256 minHopPriceX36` in the v4 single-hop parameter
+  structs (`IV4Router.ExactInputSingleParams`, `ExactOutputSingleParams`) and a `uint256[]` in the multi-hop ones
+  (`ExactInputParams`, `ExactOutputParams`). An integrator decoding calldata (security tools, wallets, guards,
+  indexers) must know the exact release. A per-release table of input layouts in the docs would help a lot.
+- **A vault that checks every call.** The common examples use `PERMIT2_PERMIT` with an off-chain signature. An EPK
+  vault does not sign permits: every call it makes is signed by its agent and checked by its guard, and no allowance
+  may survive the batch. We used `approve(Permit2)` → `Permit2.approve(router)` → `execute` → both allowances back to
+  zero. An official example for this shape — a policy-checked contract vault that must end every batch with zero
+  allowances — would have saved time.
 - **Recipient and amount sentinels** (`MSG_SENDER = 1`, `ADDRESS_THIS = 2`, `CONTRACT_BALANCE`,
   `OPEN_DELTA = 0`) are spread across libraries. One page listing them, with what each means for the
   payer and recipient, matters for anyone checking calls for safety.
@@ -35,6 +38,6 @@ agent from a smart-contract vault, before they run.
 ## Requests
 
 1. A documented, versioned **calldata decoding spec** for Universal Router commands and v4 actions.
-2. A **Trading API option for contract swappers** that returns calldata using `Permit2.approve`
-   (no signature) and `MSG_SENDER` recipients only.
+2. Guidance on which **Trading API flow** a policy-checked contract vault should use (no Permit2 signature,
+   `MSG_SENDER` recipients only, allowances back to zero in the same batch), with an example response.
 3. A flag in the Trading API response that says which **v4 hooks** a route touches.
