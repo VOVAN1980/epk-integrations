@@ -134,3 +134,9 @@ arbitrage bot once from the founder's wallet: sqrtPrice 3,180,928,304,396,911,50
   the funding transaction in the Hedera results table is marked SETUP (three safe vault actions, four refused attacks).
 - Published on YouTube (IBITI Labs channel): https://youtu.be/TcBtL58J9TI — thumbnail, English and Russian subtitles
   (.srt timed to the voice), description with all contract links.
+
+## 2026-12-04 — Uniswap hackathon feedback form sent (20:34)
+
+The Uniswap prize requires the developer feedback form: sent from the founder's ETHGlobal account e-mail, with a
+link to FEEDBACK.md. Answers: project completed, agent that executes onchain actions, Uniswap integrated, first
+integration in 1-4 hours, docs 4/5, support 4/5, support used: technical docs and code examples.
