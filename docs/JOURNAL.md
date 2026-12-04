@@ -111,3 +111,12 @@ Screenshots (local, Full HD, for the video, `media/screens/`): `2026-12-03-demo-
 | Side doors closed | HTS approve, HTS transfer to anyone, HBAR allowance, HBAR above a dollar cap, unlisted associations |
 | Tests | 20 / 20 (+ 22 / 22 Uniswap) |
 | On-chain | 8 transactions, 4 attacks refused, 8 journal messages |
+
+## 2026-12-04 — Uniswap demo pool back to the market price (~15:30)
+
+Before the video: ETH had fallen since the deploy, the Base Sepolia demo pool (no arbitrage bots) still had the old
+price, so the safe swap was refused by Uniswap itself (`V4TooLittleReceived(1244375820597990, 1237067902579574)`) —
+the guard asked for the fair Chainlink minimum, the stale pool could not pay it. `script/ResyncPool.s.sol` played the
+arbitrage bot once from the founder's wallet: sqrtPrice 3,180,928,304,396,911,500,794,340 → 3,157,585,576,562,301,860,048,240
+(the Chainlink target), last tx `0xb12cb0de3cbaad9ca343a09dcbc78c603090d5e5dfc94bcafab9b4e372c1da6d`. After it: safe swap passes (minimum 0.001247 WETH for 2 dUSD), "thief" →
+`UnsupportedV4Action(14)`, "any price" → `PriceTooLow`.

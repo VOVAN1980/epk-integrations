@@ -130,6 +130,10 @@ Three batches signed (EIP-712) and sent from the founder's wallet:
 Try it yourself: `python -m http.server 5178 --directory demo`, open http://localhost:5178 with MetaMask.
 Only the vault's policy signer can send batches; anyone can read the three recorded results.
 
+The demo pool has no arbitrage bots: if ETH moves, run [`script/ResyncPool.s.sol`](script/ResyncPool.s.sol) once to bring
+the pool back to the Chainlink price the guard uses (otherwise Uniswap itself refuses the guard's fair minimum with
+`V4TooLittleReceived`).
+
 ## Hedera Guard
 
 On Hedera, money does not only move through ERC-20 calls. The network's **system contracts** move tokens
