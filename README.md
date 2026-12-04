@@ -1,7 +1,7 @@
 # EPK Integrations
 
 Open-source modules that connect an EPK vault to outside protocols, so AI agents and trading bots can
-use them without being able to lose the vault's money.
+use them only within the rules the vault's owner set.
 
 EPK (Execution Policy Kernel) is a vault for AI agents: the owner sets limits, allowed targets and
 guards; the agent signs actions; the vault refuses anything outside the rules. Each module here is an
@@ -59,7 +59,7 @@ really arrived.
 | Permit2 allowance to the router: amount cap, expiry | [`_checkPermit2Call` L359–371](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/uniswap/UniswapGuard.sol#L359-L371) |
 | Price check against Chainlink (min out / max in) | [L512–581](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/uniswap/UniswapGuard.sol#L512-L581) |
 | After the batch: what really arrived from the pools | [`_afterBatch` L588–617](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/uniswap/UniswapGuard.sol#L588-L617) |
-| Fork tests on the real Universal Router 2.1.2, Permit2, v2 / v3 pools, v4 PoolManager | [`UniswapGuard.fork.t.sol` L291–483](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/test/UniswapGuard.fork.t.sol#L291-L483) |
+| Fork tests on the real Universal Router 2.1.2, Permit2, v2 / v3 pools, v4 PoolManager | [`UniswapGuard.fork.t.sol` L291–491](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/test/UniswapGuard.fork.t.sol#L291-L491) |
 | Live demo: the `V4_SWAP` batch the vault signs (approve → Permit2 → `execute` → revoke) | [`demo/app.js` L95–125](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/demo/app.js#L95-L125) |
 
 ### Tested on real Uniswap
