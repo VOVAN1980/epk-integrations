@@ -14,6 +14,13 @@ immutable **guard**: it can only refuse, it never moves funds and holds no permi
 
 Built during ETHGlobal Agentic Markets (Continuity Track). Not audited.
 
+**Before this event:** EPK was built for an earlier hackathon — BNB Chain × DoraHacks
+([BUIDL 39567](https://dorahacks.io/buidl/39567/)) — and runs on BNB Smart Chain testnet
+([`ibiti-epk-core`](https://github.com/VOVAN1980/ibiti-epk-core)). **During this event:** everything in this
+repository, from the first commit (2026-12-03 20:37 Berlin, after hacking opened) — see the
+[commit history](https://github.com/VOVAN1980/epk-integrations/commits/main). The EPK core is a pinned,
+unchanged submodule.
+
 ## What existed before and what is new
 
 | | Before the event | New in this repository |
@@ -40,6 +47,20 @@ really arrived.
 - Code: [`contracts/uniswap/UniswapGuard.sol`](contracts/uniswap/UniswapGuard.sol)
 - Rules: [`SPEC.md`](SPEC.md)
 - Tests: [`test/UniswapGuard.fork.t.sol`](test/UniswapGuard.fork.t.sol)
+
+#### Where the Uniswap integration is (line links, pinned to a commit)
+
+| What | Code |
+|---|---|
+| Universal Router 2.1.x command and v4 action codes, `execute` selector, Permit2 `approve` | [`UniswapGuard.sol` L134–174](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/uniswap/UniswapGuard.sol#L134-L174) |
+| Router call: `execute(commands, inputs, deadline)` decoded command by command | [`_checkRouterCall` L373–394](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/uniswap/UniswapGuard.sol#L373-L394) |
+| V2 / V3 swap inputs (2.1.x layout with `minHopPriceX36`), recipient and payer rules, V3 path | [L396–449](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/uniswap/UniswapGuard.sol#L396-L449) |
+| `V4_SWAP`: actions, `PoolKey`, multi-hop `PathKey`, hook allowlist | [`_checkV4` … `_requireHook` L450–511](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/uniswap/UniswapGuard.sol#L450-L511) |
+| Permit2 allowance to the router: amount cap, expiry | [`_checkPermit2Call` L359–371](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/uniswap/UniswapGuard.sol#L359-L371) |
+| Price check against Chainlink (min out / max in) | [L512–581](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/uniswap/UniswapGuard.sol#L512-L581) |
+| After the batch: what really arrived from the pools | [`_afterBatch` L588–617](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/uniswap/UniswapGuard.sol#L588-L617) |
+| Fork tests on the real Universal Router 2.1.2, Permit2, v2 / v3 pools, v4 PoolManager | [`UniswapGuard.fork.t.sol` L291–483](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/test/UniswapGuard.fork.t.sol#L291-L483) |
+| Live demo: the `V4_SWAP` batch the vault signs (approve → Permit2 → `execute` → revoke) | [`demo/app.js` L95–125](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/demo/app.js#L95-L125) |
 
 ### Tested on real Uniswap
 
@@ -139,6 +160,18 @@ The demo token hUSD has no admin, supply, wipe, freeze or pause key: nobody can 
 - Demo scripts: [`script/hedera/`](script/hedera) (Hedera SDK: HTS token, HCS topic, signed batches) and
   [`script/DeployHederaTestnet.s.sol`](script/DeployHederaTestnet.s.sol)
 
+#### Where the Hedera integration is (line links, pinned to a commit)
+
+| What | Code |
+|---|---|
+| System contract addresses and selectors (HTS `0x167`, Exchange Rate `0x168`, Account Service `0x16a`, HIP-719) | [`HederaGuard.sol` L27–43](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/hedera/HederaGuard.sol#L27-L43) |
+| Every call: HBAR payment, HTS, listed token, system address, anything else | [`_validate` L110–133](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/hedera/HederaGuard.sol#L110-L133) |
+| Token Service rules: associate, `transferToken`, everything else refused | [`_checkHts` L135–156](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/hedera/HederaGuard.sol#L135-L156) |
+| Dollar cap → tinybars with the Exchange Rate system contract | [`_maxTinybars` L163–171](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/contracts/hedera/HederaGuard.sol#L163-L171) |
+| HTS token (no admin / supply / wipe / freeze / pause key) and HCS journal topic, Hedera SDK | [`script/hedera/setup.mjs`](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/script/hedera/setup.mjs) |
+| Signed batches + journal messages to HCS | [`script/hedera/run-demo.mjs`](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/script/hedera/run-demo.mjs) |
+| Tests, including the three side doors without the guard | [`test/HederaGuard.t.sol`](https://github.com/VOVAN1980/epk-integrations/blob/e61e86a4f86eee15d59710dd54ccdf41e539cb06/test/HederaGuard.t.sol) |
+
 ### Live on Hedera testnet
 
 | | |
@@ -163,6 +196,16 @@ also message 1–8 of the journal topic.
 | 8 | Attack: HTS `transferToken` of 100 hUSD to a thief | [`0x3c7e…3cba`](https://hashscan.io/testnet/transaction/0x3c7ef9952a53d87b3e5b24e5e6b368784b37720462740f81b4f4fff339c83cba) | reverted `RecipientNotAllowed` |
 
 After the run the vault holds 975 hUSD and 5 HBAR: only the allowed payouts left it.
+
+## What comes next
+
+1. **Independent audit** of the EPK core (frozen for it at `v2.4.0-testnet`) and of these guards.
+2. **Hedera:** list SaucerSwap (Hedera's Uniswap-style DEX) routes in the guard so an agent can trade HTS tokens
+   from the vault; per-token dollar caps through the same Exchange Rate contract; an option to require the
+   HCS journal entry before a batch counts as done.
+3. **Uniswap:** Trading API quotes passed straight through the guard; a list of audited v4 hooks allowed by default;
+   Unichain and other chains where the Universal Router 2.1.x is deployed.
+4. **Mainnet** only after the audit — on Base and Hedera first.
 
 ## AI attribution
 
