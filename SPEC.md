@@ -1,9 +1,11 @@
-# Uniswap Guard — specification
+# Specification
 
-The task the founder set for this event, and the rules the guard must enforce. The code and tests
+The task the founder set for this event, and the rules each guard must enforce. The code and tests
 follow this file; changes to the rules are made here first.
 
-## Goal
+## Uniswap Guard
+
+### Goal
 
 An AI agent that trades from an EPK vault must be able to use Uniswap the way Uniswap is used today —
 through the Universal Router, including v4 pools — without any way to lose the vault's money, even if
@@ -12,7 +14,7 @@ the agent is fooled by a prompt injection or its key is stolen.
 The vault already had DexGuard for classic V2 / V3 router calls; it refused Universal Router calls
 outright. This module closes that gap.
 
-## Rules
+### Rules
 
 A batch the agent signs may contain only:
 
@@ -40,7 +42,7 @@ After the batch, every token a swap touched must have changed by at least the gu
 (minimum outputs in, maximum inputs out). The vault's own rules still apply on top: per-asset limits,
 session budgets, destination allowlist, timelock, zero allowances after every batch.
 
-## Settings used in the tests and the demo
+### Settings used in the tests and the demo
 
 | Setting | Value |
 |---|---|
@@ -50,8 +52,49 @@ session budgets, destination allowlist, timelock, zero allowances after every ba
 | v4 hooks allowed | none |
 | Router | Universal Router 2.1.2 |
 
-## Out of scope for this event (refused, not inspected)
+### Out of scope for this event (refused, not inspected)
 
 Native ETH in or out (wrap to WETH first), `PERMIT2_PERMIT` signatures (a vault contract cannot sign
 them), sweeps, transfers and fee payments from the router, sub-plans, liquidity commands, other
 venues. Fee-on-transfer and rebasing tokens are not supported.
+
+## Hedera Guard
+
+### Goal
+
+The same EPK vault on Hedera. The founder's decision (2026-12-04): bring EPK to Hedera and close what is
+specific to Hedera — money that moves through the network's system contracts, not through ERC-20 calls —
+and use Hedera's own services where they make the vault safer.
+
+### Rules
+
+A batch the agent signs may contain only:
+
+1. **Hedera Token Service (`0x167`)**
+   - `associateToken(account, token)` / `associateTokens(account, tokens)`: `account` must be the vault,
+     every token listed.
+   - `transferToken(token, from, to, amount)`: listed token, `from` = the vault, `amount` > 0, `to` one of
+     the vault's own allowlisted destinations (read live from the vault).
+   - Everything else on `0x167` is refused: `approve`, NFT approvals, `cryptoTransfer`, `transferFrom`,
+     mint / burn / wipe / freeze, key and token updates.
+2. **Listed HTS tokens:** `transfer` and `approve` (the vault checks recipient, spender and that the
+   allowance is zero after the batch) and the HIP-719 `associate()`.
+3. **Plain HBAR payments** (no calldata). The vault checks the destination and its HBAR limit; the guard adds
+   a cap per batch in US cents, converted to tinybars by the Exchange Rate system contract (`0x168`) at
+   validation time. HBAR attached to a contract call is refused.
+4. Nothing else: the Account Service (`0x16a`), every other system address (`0x0`–`0x3e7`) and every other
+   contract are refused.
+
+### Settings used in the demo
+
+| Setting | Value |
+|---|---|
+| Listed token | hUSD, HTS `0.0.11728812`, 6 decimals, no admin / supply / wipe / freeze / pause key |
+| HBAR cap per batch | 50 US cents |
+| Vault HBAR limit | 100 HBAR per day; hUSD 10,000 per day |
+| Destinations | the founder's wallet only |
+
+### Hedera services used
+
+Token Service (`0x167`, and the HIP-719 token facade), Account Service (`0x16a`, refused on purpose),
+Exchange Rate (`0x168`), Consensus Service (agent journal topic, through the Hedera SDK).

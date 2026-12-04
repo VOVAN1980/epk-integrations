@@ -70,3 +70,44 @@ fixed gas limit, so each refusal is on-chain.
 The demo page now shows these three under "Recorded on-chain", read live from the chain.
 Screenshots (local, Full HD, for the video, `media/screens/`): `2026-12-03-demo-top.png`, `2026-12-03-demo-full.png`
 (page with the three on-chain records), `2026-12-03-tests-22-pass.png` (22 / 22 tests), `2026-12-03-github-readme.png` (repository page), `2026-12-03-basescan-1-safe-swap-success.jpg` (BaseScan: Success, 2 dUSD vault → PoolManager, 0.00124319 WETH PoolManager → vault), `2026-12-03-basescan-2-thief-fail.jpg`, `2026-12-03-basescan-3-anyprice-fail.jpg` (BaseScan: Fail, execution reverted).
+
+## 2026-12-04 (Friday) — day 2: Hedera
+
+- **00:43** ETHGlobal (Kartik) answered: each partner chose which prizes are open to Continuity; a prize not
+  marked Continuity is for new projects only. Re-read of the prize page (~13:40): two Continuity prizes —
+  Uniswap ($2,000) and Hedera "Built on Hedera" ($1,000, open to projects built for a previous hackathon).
+  EPK was built for earlier hackathons → founder's decision: add Hedera.
+- **Gap found:** on Hedera, money also moves through system contracts. The vault allowlists target + selector,
+  so an allowed HTS `approve` / `transferToken` or Account Service `hbarApprove` passes with any arguments —
+  an allowance to a thief survives the batch. Proven by 3 tests "without the guard".
+- **~13:45** `HederaGuard.sol` + 20 tests (real EPK vault, stand-ins for 0x167 / 0x168 / 0x16a): 20 / 20 pass.
+- **~13:55** Testnet HBAR: the anonymous faucet gives 10 HBAR; the founder created a Hedera portal profile and
+  sent 100 HBAR to his wallet `0xA2BD…E15f8`.
+- **~14:20** Live on Hedera testnet (chain 296), all from the founder's wallet (account `0.0.11728694`):
+  - hUSD created with the Hedera SDK: HTS token `0.0.11728812`, no admin / supply / wipe / freeze / pause key
+    (cost ≈ 21 HBAR, the network's $1 token-creation fee).
+  - Agent journal: HCS topic `0.0.11728813` (only the founder's key can post).
+  - Vault `0xfCe38e5117257Df1a24dFF7bC93553b3Cc60c977` (EPK 2.4.0 unchanged — first EPK deploy on Hedera) and
+    HederaGuard `0x73a79604Bc39b1f6B57Cc68159EE3fc041Ac7Dd9`: 19 transactions, 9.57 M gas.
+  - The guard read the real Exchange Rate system contract: $0.50 = **10.38 HBAR** (1,038,342,528 tinybars).
+- **~14:30** Eight transactions, every result also posted to the journal (messages 1–8):
+
+| # | Batch | Tx | Result |
+|---|---|---|---|
+| 1 | associate hUSD via HTS | `0xea8c7a0e610f35a3702b0683e161af4bfe9feafba638504ca92aaa89d0f9567a` | success |
+| 2 | founder sends 1,000 hUSD to the vault | `0x4b95b6dcc7f5b02d9ece768815d1ee8abcde587b7ca0c1c11b576c4778edf67e` | success |
+| 3 | pay 5 HBAR to the founder | `0x09a63a705e36a2cc4fe84fb72465c34c6b43f2538e73ad0ac6f6fa9e8e570e69` | success |
+| 4 | 25 hUSD to the founder via HTS `transferToken` | `0x05cfd201e5363e7a01e85d400a4e1338d62d2b85b5630c3f8c06e609849e5fe9` | success |
+| 5 | attack: HTS `approve` to a thief | `0x86d40ecf1f3ea74b747e028cf971a4d24075e0d0d524c4c956e5cd92cd11f305` | reverted `HtsCallNotAllowed(0xe1f21c67)` |
+| 6 | attack: `hbarApprove` to a thief | `0x47dcf990a619e4cd1380a3c85b4d425971465957f737a9db4d797f7a225e4a44` | reverted `SystemContractNotAllowed(0x16a)` |
+| 7 | attack: 15 HBAR in one batch | `0x124d63e4dba99bdb7b28b6b8dfea684def42e1b19bcc2140ea5be16151776bb5` | reverted `HbarAboveUsdCap(1500000000, 1038342528)` |
+| 8 | attack: 100 hUSD to a thief via HTS | `0x3c7ef9952a53d87b3e5b24e5e6b368784b37720462740f81b4f4fff339c83cba` | reverted `RecipientNotAllowed(0x…dEaD)` |
+
+  After the run: vault 975 hUSD, 5 HBAR. Testnet HBAR spent in total ≈ 50 (of 110).
+
+| Numbers for slides (Hedera) | |
+|---|---|
+| Hedera services used | Token Service, Account Service (blocked), Exchange Rate, Consensus Service |
+| Side doors closed | HTS approve, HTS transfer to anyone, HBAR allowance, HBAR above a dollar cap, unlisted associations |
+| Tests | 20 / 20 (+ 22 / 22 Uniswap) |
+| On-chain | 8 transactions, 4 attacks refused, 8 journal messages |

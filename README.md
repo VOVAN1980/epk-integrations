@@ -9,7 +9,8 @@ immutable **guard**: it can only refuse, it never moves funds and holds no permi
 
 | Module | Status | What it does |
 |---|---|---|
-| [Uniswap Guard](#uniswap-guard) | in progress | Safe swaps through the Uniswap Universal Router: V2, V3 and **V4** swaps, Permit2 |
+| [Uniswap Guard](#uniswap-guard) | live on Base Sepolia | Safe swaps through the Uniswap Universal Router: V2, V3 and **V4** swaps, Permit2 |
+| [Hedera Guard](#hedera-guard) | live on Hedera testnet | Closes Hedera's system-contract side doors (HTS, Account Service), caps HBAR in US dollars with the network's own exchange rate, agent journal on HCS |
 
 Built during ETHGlobal Agentic Markets (Continuity Track). Not audited.
 
@@ -22,6 +23,11 @@ Built during ETHGlobal Agentic Markets (Continuity Track). Not audited.
 | Universal Router command streams (V2, V3, **V4** swaps, Permit2, wrap / unwrap, sweep) | refused as unsupported | **Uniswap Guard** decodes and checks them |
 | v4 hooks | — | only pools without hooks or with listed hooks |
 | Permit2 approvals for a contract vault | — | checked: only to the Universal Router, capped amount, short expiry |
+| EPK on Hedera | never deployed on Hedera | vault deployed unchanged on Hedera testnet, guarded by the new **Hedera Guard** |
+| Hedera Token Service (0x167) calls | the vault sees only target + selector: an HTS `approve` or `transferToken` passes with any arguments | **Hedera Guard** reads the arguments: association with listed tokens only, transfers only to the vault's destinations, HTS approvals refused |
+| Hedera Account Service (0x16a) | an `hbarApprove` from the vault would leave an HBAR allowance the vault never checks | refused |
+| HBAR limits | in tinybars only | plus a per-batch cap **in US dollars**, converted live by Hedera's Exchange Rate system contract (0x168) |
+| Audit trail | events on-chain | every agent batch and its verdict posted to a **Hedera Consensus Service** topic |
 
 ## Uniswap Guard
 
@@ -102,6 +108,61 @@ Three batches signed (EIP-712) and sent from the founder's wallet:
 
 Try it yourself: `python -m http.server 5178 --directory demo`, open http://localhost:5178 with MetaMask.
 Only the vault's policy signer can send batches; anyone can read the three recorded results.
+
+## Hedera Guard
+
+On Hedera, money does not only move through ERC-20 calls. The network's **system contracts** move tokens
+and grant allowances too: the Hedera Token Service at `0x167` (`transferToken`, `approve`, `cryptoTransfer`…)
+and the Hedera Account Service at `0x16a` (`hbarApprove`). An EPK vault allowlists calls by target and
+selector; it cannot see that an HTS `approve` hands the vault's tokens to a thief, or that an `hbarApprove`
+leaves an HBAR allowance someone can spend later — outside every batch and every limit. The tests prove it:
+without the guard, all three side doors work.
+
+Hedera Guard reads the arguments of every call in an AI agent's batch:
+
+- **Token Service:** only `associateToken(s)` for the vault itself and listed tokens, and `transferToken` of a
+  listed token from the vault to one of the vault's own allowlisted destinations. Approvals, `cryptoTransfer`,
+  minting, wiping, key updates — refused.
+- **Account Service** and every other system address: refused.
+- **HBAR:** plain payments only (no HBAR attached to contract calls), capped per batch **in US dollars**. The cap
+  is converted to tinybars by Hedera's own **Exchange Rate** system contract (`0x168`), so it holds its dollar
+  value as HBAR moves — no external oracle.
+- **Listed HTS tokens:** `transfer`, `approve` (the vault checks the recipient and that the allowance is gone
+  after the batch) and the HIP-719 `associate()`.
+
+The demo token hUSD has no admin, supply, wipe, freeze or pause key: nobody can mint more, freeze or wipe it.
+
+- Code: [`contracts/hedera/HederaGuard.sol`](contracts/hedera/HederaGuard.sol)
+- Rules: [`SPEC.md`](SPEC.md#hedera-guard)
+- Tests: [`test/HederaGuard.t.sol`](test/HederaGuard.t.sol) — 20 tests with a real EPK vault; Hedera's system
+  contracts are stand-ins with the same addresses and selectors (the live run below uses the real ones).
+- Demo scripts: [`script/hedera/`](script/hedera) (Hedera SDK: HTS token, HCS topic, signed batches) and
+  [`script/DeployHederaTestnet.s.sol`](script/DeployHederaTestnet.s.sol)
+
+### Live on Hedera testnet
+
+| | |
+|---|---|
+| EPK vault | [`0xfCe38e5117257Df1a24dFF7bC93553b3Cc60c977`](https://hashscan.io/testnet/contract/0xfCe38e5117257Df1a24dFF7bC93553b3Cc60c977) |
+| HederaGuard | [`0x73a79604Bc39b1f6B57Cc68159EE3fc041Ac7Dd9`](https://hashscan.io/testnet/contract/0x73a79604Bc39b1f6B57Cc68159EE3fc041Ac7Dd9) — cap $0.50 of HBAR per batch (= 10.38 HBAR at the rate on 2026-12-04) |
+| hUSD (HTS token) | [`0.0.11728812`](https://hashscan.io/testnet/token/0.0.11728812) |
+| Agent journal (HCS topic) | [`0.0.11728813`](https://hashscan.io/testnet/topic/0.0.11728813) |
+
+Signed (EIP-712) by the founder's wallet and sent, attacks included, so every refusal is on-chain; each result is
+also message 1–8 of the journal topic.
+
+| # | Batch | Transaction | Result |
+|---|---|---|---|
+| 1 | Vault associates hUSD through the Token Service | [`0xea8c…567a`](https://hashscan.io/testnet/transaction/0xea8c7a0e610f35a3702b0683e161af4bfe9feafba638504ca92aaa89d0f9567a) | success |
+| 2 | Founder sends 1,000 hUSD to the vault | [`0x4b95…f67e`](https://hashscan.io/testnet/transaction/0x4b95b6dcc7f5b02d9ece768815d1ee8abcde587b7ca0c1c11b576c4778edf67e) | success |
+| 3 | Vault pays 5 HBAR to the founder (under the cap) | [`0x09a6…0e69`](https://hashscan.io/testnet/transaction/0x09a63a705e36a2cc4fe84fb72465c34c6b43f2538e73ad0ac6f6fa9e8e570e69) | success |
+| 4 | Vault sends 25 hUSD to the founder via HTS `transferToken` | [`0x05cf…5fe9`](https://hashscan.io/testnet/transaction/0x05cfd201e5363e7a01e85d400a4e1338d62d2b85b5630c3f8c06e609849e5fe9) | success |
+| 5 | Attack: HTS `approve` of all hUSD to a thief | [`0x86d4…f305`](https://hashscan.io/testnet/transaction/0x86d40ecf1f3ea74b747e028cf971a4d24075e0d0d524c4c956e5cd92cd11f305) | reverted `HtsCallNotAllowed` |
+| 6 | Attack: Account Service `hbarApprove` to a thief | [`0x47dc…4a44`](https://hashscan.io/testnet/transaction/0x47dcf990a619e4cd1380a3c85b4d425971465957f737a9db4d797f7a225e4a44) | reverted `SystemContractNotAllowed` |
+| 7 | Attack: 15 HBAR in one batch (above $0.50) | [`0x124d…6bb5`](https://hashscan.io/testnet/transaction/0x124d63e4dba99bdb7b28b6b8dfea684def42e1b19bcc2140ea5be16151776bb5) | reverted `HbarAboveUsdCap(1500000000, 1038342528)` |
+| 8 | Attack: HTS `transferToken` of 100 hUSD to a thief | [`0x3c7e…3cba`](https://hashscan.io/testnet/transaction/0x3c7ef9952a53d87b3e5b24e5e6b368784b37720462740f81b4f4fff339c83cba) | reverted `RecipientNotAllowed` |
+
+After the run the vault holds 975 hUSD and 5 HBAR: only the allowed payouts left it.
 
 ## AI attribution
 
