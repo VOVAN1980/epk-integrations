@@ -13,7 +13,7 @@ immutable **guard**: it can only refuse, it never moves funds and holds no permi
 | [Hedera Guard](#hedera-guard) | live on Hedera testnet | Closes Hedera's system-contract side doors (HTS, Account Service), caps HBAR in US dollars with the network's own exchange rate, agent journal on HCS |
 
 Built during ETHGlobal Agentic Markets (Continuity Track). Not audited.
-**Demo video (2:21):** [https://youtu.be/TcBtL58J9TI](https://youtu.be/TcBtL58J9TI) — every result shown is a real testnet transaction.
+**Demo video (2:21):** [https://youtu.be/UZMS8SEVrYI](https://youtu.be/UZMS8SEVrYI) — every result shown is a real testnet transaction.
 
 **Before this event:** EPK was built for an earlier hackathon — BNB Chain × DoraHacks OpenClaw (2026),
 [DoraHacks BUIDL 39567](https://dorahacks.io/buidl/39567/), [demo video](https://www.youtube.com/watch?v=R7NdbxcQ70o) —
