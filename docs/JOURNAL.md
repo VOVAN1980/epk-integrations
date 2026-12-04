@@ -132,3 +132,5 @@ arbitrage bot once from the founder's wallet: sqrtPrice 3,180,928,304,396,911,50
   splice points and scene lengths instead. Loudness -16 LUFS, music ducked under the voice.
 - Scene changes after review: narration line 21 now says "We record the demo results in a public Hedera journal.";
   the funding transaction in the Hedera results table is marked SETUP (three safe vault actions, four refused attacks).
+- Published on YouTube (IBITI Labs channel): https://youtu.be/TcBtL58J9TI — thumbnail, English and Russian subtitles
+  (.srt timed to the voice), description with all contract links.

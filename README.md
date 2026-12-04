@@ -13,6 +13,7 @@ immutable **guard**: it can only refuse, it never moves funds and holds no permi
 | [Hedera Guard](#hedera-guard) | live on Hedera testnet | Closes Hedera's system-contract side doors (HTS, Account Service), caps HBAR in US dollars with the network's own exchange rate, agent journal on HCS |
 
 Built during ETHGlobal Agentic Markets (Continuity Track). Not audited.
+**Demo video (2:21):** [https://youtu.be/TcBtL58J9TI](https://youtu.be/TcBtL58J9TI) — every result shown is a real testnet transaction.
 
 **Before this event:** EPK was built for an earlier hackathon — BNB Chain × DoraHacks OpenClaw (2026),
 [DoraHacks BUIDL 39567](https://dorahacks.io/buidl/39567/), [demo video](https://www.youtube.com/watch?v=R7NdbxcQ70o) —
@@ -34,7 +35,7 @@ unchanged submodule.
 | Hedera Token Service (0x167) calls | the vault sees only target + selector: an HTS `approve` or `transferToken` passes with any arguments | **Hedera Guard** reads the arguments: association with listed tokens only, transfers only to the vault's destinations, HTS approvals refused |
 | Hedera Account Service (0x16a) | an `hbarApprove` from the vault would leave an HBAR allowance the vault never checks | refused |
 | HBAR limits | in tinybars only | plus a per-batch cap **in US dollars**, converted live by Hedera's Exchange Rate system contract (0x168) |
-| Audit trail | events on-chain | every agent batch and its verdict posted to a **Hedera Consensus Service** topic |
+| Audit trail | events on-chain | each demo batch and its verdict posted to a **Hedera Consensus Service** topic by the demo script |
 
 ## Uniswap Guard
 
