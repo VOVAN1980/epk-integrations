@@ -9,7 +9,7 @@ import {EPKRegistry} from "epk/v2/EPKRegistry.sol";
 
 import {HederaGuard} from "../contracts/hedera/HederaGuard.sol";
 
-/// Live demo on Hedera testnet: a real EPK vault (ibiti-epk-core 2.4.0, unchanged) guarded by HederaGuard.
+/// Live demo on Hedera testnet: a real EPK vault (ibiti-epk-core 2.4.1, unchanged) guarded by HederaGuard.
 /// The HTS token (HUSD) is created first with the Hedera SDK (script/hedera/setup.mjs). The founder's wallet
 /// (DEMO_OWNER) is the policy signer, the agent and the only payout destination.
 ///

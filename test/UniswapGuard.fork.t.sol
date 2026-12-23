@@ -27,7 +27,7 @@ contract JunkToken is ERC20 {
     }
 }
 
-/// A real EPK vault (ibiti-epk-core 2.4.0, unchanged) on a fork of Base mainnet, trading through the
+/// A real EPK vault (ibiti-epk-core 2.4.1, unchanged) on a fork of Base mainnet, trading through the
 /// real Uniswap Universal Router 2.1.2, Permit2, v2 / v3 pools and the v4 PoolManager, priced by the
 /// real Chainlink ETH/USD and USDC/USD feeds. Nothing is spent: everything happens inside the fork.
 ///
