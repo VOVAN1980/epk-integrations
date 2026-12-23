@@ -26,7 +26,7 @@ unchanged submodule.
 
 | | Before the event | New in this repository |
 |---|---|---|
-| EPK vault (policies, agent sessions, limits, timelock, guard hooks) | yes — [`ibiti-epk-core`](https://github.com/VOVAN1980/ibiti-epk-core), tag `v2.4.0-testnet`, used here unchanged as a git submodule | — |
+| EPK vault (policies, agent sessions, limits, timelock, guard hooks) | yes — [`ibiti-epk-core`](https://github.com/VOVAN1980/ibiti-epk-core), tag `v2.4.1-testnet`, used here unchanged as a git submodule (the live demo vaults below were created during the event, on the release before it) | — |
 | DexGuard for classic V2 / V3 `SwapRouter` calls | yes (same repository) | — |
 | Universal Router command streams (V2, V3, **V4** swaps, Permit2, wrap / unwrap, sweep) | refused as unsupported | **Uniswap Guard** decodes and checks them |
 | v4 hooks | — | only pools without hooks or with listed hooks |
@@ -65,7 +65,7 @@ really arrived.
 
 ### Tested on real Uniswap
 
-Every test runs a real EPK vault (ibiti-epk-core 2.4.0, unchanged) on a fork of **Base mainnet**
+Every test runs a real EPK vault (ibiti-epk-core 2.4.1, unchanged) on a fork of **Base mainnet**
 (block 65,700,600) against the real **Universal Router 2.1.2**, **Permit2**, the Uniswap **v2 / v3
 pools**, the **v4 PoolManager** and the **Chainlink** ETH/USD and USDC/USD feeds. Nothing is spent.
 
@@ -206,7 +206,7 @@ After the run the vault holds 975 hUSD and 5 HBAR: only the allowed payouts left
 
 Direction, not promises:
 
-1. **Next step: an independent audit** of the EPK core (frozen for it at `v2.4.0-testnet`) and of these guards.
+1. **Next step: an independent audit** of the EPK core (release `v2.4.1-testnet`) and of these guards.
 2. **Candidate integrations:** SaucerSwap (Hedera's DEX) routes in the Hedera Guard, so an agent can trade HTS tokens
    from the vault; Uniswap Trading API quotes passed through the Uniswap Guard.
 3. **Mainnet:** whether and where (Base, Hedera) is decided after the audit.

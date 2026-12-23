@@ -86,7 +86,7 @@ contract FakeAccountService {
     }
 }
 
-/// A real EPK vault (ibiti-epk-core 2.4.0, unchanged) guarded by HederaGuard. Hedera's system contracts are
+/// A real EPK vault (ibiti-epk-core 2.4.1, unchanged) guarded by HederaGuard. Hedera's system contracts are
 /// replaced by stand-ins with the same addresses and selectors; the live run on Hedera testnet uses the real ones.
 contract HederaGuardTest is Test {
     address constant HTS = address(0x167);

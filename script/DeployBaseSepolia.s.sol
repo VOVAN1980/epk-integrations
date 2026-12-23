@@ -29,7 +29,7 @@ interface IWETH {
     function deposit() external payable;
 }
 
-/// Live demo on Base Sepolia: a real EPK vault (ibiti-epk-core 2.4.0, unchanged) guarded by UniswapGuard,
+/// Live demo on Base Sepolia: a real EPK vault (ibiti-epk-core 2.4.1, unchanged) guarded by UniswapGuard,
 /// trading on the real Uniswap Universal Router 2.1.2 / Permit2 / v4 PoolManager, priced by real Chainlink.
 /// The founder's wallet (DEMO_OWNER) is the policy signer and the agent: he signs and sends every batch.
 ///
