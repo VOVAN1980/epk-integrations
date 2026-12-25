@@ -312,6 +312,7 @@ export function createScene(canvas, labels, free, { calm = false } = {}) {
     camera.setViewOffset(width, height, width / 2 - (f.left - r.left + f.width / 2), height / 2 - (f.top - r.top + f.height / 2), width, height);
     ends.agent.position.set(-half, wide ? 0.35 : 1.3, wide ? 0.4 : 0.9);
     ends.market.position.set(half, wide ? 0.35 : 1.3, wide ? 0.4 : 0.9);
+    lanes.children.forEach((lane) => lane.geometry.dispose());
     lanes.clear();
     lanePts = [];
     for (const [from, to] of [[ends.agent.position, edgeOf(ends.agent)], [edgeOf(ends.market), ends.market.position]]) {
@@ -354,6 +355,7 @@ export function createScene(canvas, labels, free, { calm = false } = {}) {
     return new Promise((arrived) => {
       state = { phase: "fly", t: now, from, to, color, honest, arrived, asked: -1, dir: to.clone().normalize() };
       if (calm) { shot.position.copy(to); state.phase = "wait"; frameOnce(); arrived(); }
+      else if (!running) hurry();
     });
   }
 
@@ -377,7 +379,7 @@ export function createScene(canvas, labels, free, { calm = false } = {}) {
     if (!state) return;
     if (calm) return still(RED);
     const { dir, to } = state;
-    wave(dir, RED, { speed: 2.4, width: 0.24, power: 1.5, dent: 1.5 });
+    wave(dir, RED, { speed: 1.35, width: 0.3, power: 1.6, dent: 1.5 }); // slow enough to be seen coming from the agent's side
     const p = V(0, 0, 0);
     calls.forEach((c) => burst(world.worldToLocal(c.g.getWorldPosition(p)), dir.clone().multiplyScalar(1.1), RED, 60, 5));
     burst(to, dir.clone().multiplyScalar(1.4), WHITE, 40, 7);
@@ -395,7 +397,23 @@ export function createScene(canvas, labels, free, { calm = false } = {}) {
     wave(state.dir, GREEN, { speed: 2.1, width: 0.3, power: 0.6, dent: -0.4 });
     floor.material.uniforms.pulse.value = now;
     floor.material.uniforms.tint.value.copy(GREEN);
-    return new Promise((done) => { state = { ...state, phase: "through", t: now, out, done }; });
+    return new Promise((done) => {
+      state = { ...state, phase: "through", t: now, out, done };
+      if (!running) hurry();
+    });
+  }
+
+  /** A scene that stands still (scrolled away, tab in the background) must not hold up the answer. */
+  function hurry() {
+    if (state?.phase === "fly") {
+      state.phase = "wait";
+      state.t = now;
+      state.arrived();
+    } else if (state?.phase === "through") {
+      const { done } = state;
+      end();
+      done();
+    }
   }
 
   /** The chain did not answer: the shot fades, nothing is claimed. */
@@ -555,15 +573,15 @@ export function createScene(canvas, labels, free, { calm = false } = {}) {
     composer.render();
   }
 
-  let running = false, visible = true, slow = 0, frames = 0;
+  let running = false, visible = true, slow = 0, frames = 0, ticket = 0;
   function loop() {
     if (!running) return;
     const dt = clock.getDelta();
-    update(Math.min(dt, 0.25));
+    update(Math.min(dt, 0.5));
     composer.render();
     if (++frames > 30) slow = slow * 0.95 + (dt > 0.045 ? 0.05 : 0); // the share of slow frames
     if (slow > 0.6) lighten();
-    requestAnimationFrame(loop);
+    ticket = requestAnimationFrame(loop);
   }
   /** Below some 22 frames a second the scene gives up what it can spare, one thing at a time. */
   function lighten() {
@@ -578,8 +596,8 @@ export function createScene(canvas, labels, free, { calm = false } = {}) {
   }
   function wake() {
     const should = visible && !document.hidden && !calm;
-    if (should && !running) { running = true; clock.getDelta(); requestAnimationFrame(loop); }
-    if (!should) running = false;
+    if (should && !running) { running = true; clock.getDelta(); ticket = requestAnimationFrame(loop); }
+    if (!should) { running = false; cancelAnimationFrame(ticket); hurry(); } // a frame asked for before the tab was hidden would come later, next to the new one
   }
   new IntersectionObserver(([e]) => { visible = e.isIntersecting; wake(); }).observe(canvas);
   document.addEventListener("visibilitychange", wake);

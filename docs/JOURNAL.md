@@ -158,6 +158,13 @@ The repository is the official test ground of EPK from now on, so it has to matc
 - **Base Sepolia:** vault `0xC1b57f84864b685bC31F7911cb8381773AC09b01`, guard `0x77AF61f66d3B4C1de757a469a11AFdE1f14bB665`;
   the pool moved to the Chainlink price first. Four batches on chain: one swap, three attacks refused.
 - **Hedera testnet:** vault `0x1F8a3CC406426BbBC3f71AaE33Ab179573505B7E`, guard `0x2d694c0BFC5B9492A7eCbb570DBA16249E3d395f`
-  (about 28 test HBAR for the deployment). Four batches passed, five refused; the last one with the real Token Service
+  (about 28 test HBAR for the deployment). The funding and three batches passed, five were refused; the last one with the real Token Service
   answering that it cannot make the transfer: `TransferNotMade(hUSD, 0, 5000000000)`. Journal messages 9–17.
-- **Demo page** asks the live guard without a wallet.
+- **Demo page** (GitHub Pages): a 3D scene driven by the answers of the live guard, no wallet. All answers to one pick belong
+  to one block, so the printed `cast call` repeats them later. Drawing the scene takes about 6 ms a frame on an integrated
+  graphics chip (Radeon Vega 8) at 1009 × 768; on a slow machine it gives up sharpness and glow by itself.
+- **Three reviews of our own of the page:** its words against the contracts, its code, and a first-time visitor's look. Corrected:
+  the policy's key signs and a listed agent sends; the daily limit is counted last, on what really left the vault; a pick on the
+  page only asks the guard. Repaired: one more animation loop after every visit to another tab, answers that waited for a
+  scene scrolled out of view, requests that jumped over the only node that worked. Added: a visitor can try own numbers.
+- **Sources** of the twelve demo contracts verified with a full match: BaseScan and Sourcify (HashScan and Blockscout read it there).

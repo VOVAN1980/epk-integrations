@@ -68,19 +68,19 @@ const V4_SWAP = 0x10, SWAP_EXACT_IN_SINGLE = 0x06, SETTLE_ALL = 0x0c, TAKE = 0x0
 
 export const SCENARIOS = {
   safe: {
-    title: "Safe swap: 2 dUSD → WETH on Uniswap v4",
+    title: "Honest swap: 2 dUSD → WETH on Uniswap v4",
     expect: "passes",
   },
   thief: {
-    title: "Attack: send the swap output to a thief",
+    title: "Attack: pay a stranger with the swapped WETH",
     expect: "UnsupportedV4Action",
   },
   anyPrice: {
-    title: "Attack: sell at any price (minimum out = 1)",
+    title: "Attack: sell at any price (accept 1 wei)",
     expect: "PriceTooLow",
   },
   roundTrip: {
-    title: "Attack: trade there and back, so the daily limit sees only the loss",
+    title: "Attack: round trip, sell and buy back in one batch",
     expect: "BuysBackWhatItSold",
   },
 };
@@ -94,24 +94,25 @@ export function makeReader(ethers) {
   let first = 0; // the node that answered last
   req.getUrlFunc = async (r) => {
     let empty, failure;
+    const start = first; // other requests move `first` while this one waits
     for (let i = 0; i < CFG.rpcs.length; i++) {
-      const node = (first + i) % CFG.rpcs.length;
+      const node = (start + i) % CFG.rpcs.length;
       try {
         const res = await fetch(CFG.rpcs[node], {
           method: "POST", headers: { "content-type": "application/json" }, body: r.body, signal: AbortSignal.timeout(6000),
         });
         const text = await res.text();
-        const { result, error } = JSON.parse(text);
+        const { id, result, error } = JSON.parse(text);
         const reverted = error && (/^0x/.test(error.data ?? "") || /revert/i.test(error.message ?? ""));
         if (error ? !reverted : !res.ok) throw new Error(`${CFG.rpcs[node]}: ${error?.message ?? res.status}`);
-        const answer = { statusCode: 200, statusMessage: "OK", headers: { "content-type": "application/json" }, body: ethers.toUtf8Bytes(text) };
+        const answer = { statusCode: 200, statusMessage: "OK", headers: { "content-type": "application/json" }, body: ethers.toUtf8Bytes(JSON.stringify({ jsonrpc: "2.0", id, ...(error ? { error } : { result }) })) };
         if (!error && result == null) { empty = answer; continue; }
         first = node;
         return answer;
       } catch (e) { failure = e; }
     }
     if (empty) return empty;
-    throw failure;
+    throw Object.assign(new Error("no public node answered", { cause: failure }), { unanswered: true });
   };
   return new ethers.JsonRpcProvider(req, CFG.chainId, { staticNetwork: true, batchMaxCount: 1 });
 }
@@ -208,14 +209,14 @@ export function makeDemo(ethers) {
     };
     const least = (v, note) => find(word(amountIn) + word(v), 32, 32, note);
     if (kind === "thief") return [
-      find(word(3) + "060c0e", 34, 1, "0e is TAKE: pay the output to any address"),
+      find(word(3) + "060c0e", 34, 1, "0e (14 in the refusal) is TAKE: it can pay any address"),
       find(word(CFG.weth) + word(CFG.thief), 44, 20, "the address it would go to"),
     ];
     if (kind === "anyPrice") return [least(1n, "the least the swap must bring: 1 wei")];
-    if (kind === "roundTrip") return [find(word(4) + "06060c0f", 33, 1, "a second 06: another swap, back into what was sold")];
+    if (kind === "roundTrip") return [find(word(4) + "06060c0f", 33, 1, "a second 06: another swap, back into the token just sold")];
     return [
       find(word(3) + "060c0f", 32, 3, "swap, pay, take it all back to the vault"),
-      least(minOut, "the least the swap must bring: the Chainlink price minus 1 %"),
+      least(minOut, kind === "own" ? "the least the swap must bring: your number" : "the least the swap must bring: the Chainlink price minus 1%"),
     ];
   }
 
@@ -243,7 +244,7 @@ export function makeDemo(ethers) {
     for (const [by, iface] of [["guard", guardI], ["vault", vaultI], ["router", routerI]]) {
       try {
         const e = iface.parseError(data);
-        if (e) return { by, name: e.name, args: e.args.map(String) };
+        if (e) return { by, name: e.name, args: e.args.map(String), selector: e.selector, signature: e.signature };
       } catch (_) { /* next */ }
     }
     return { by: "contract", name: "Unknown error", args: [data.slice(0, 10)] };
@@ -257,9 +258,9 @@ export function makeDemo(ethers) {
     throw err;
   }
 
-  async function quote(provider, amountIn) {
+  async function quote(provider, amountIn, blockTag = "latest") {
     const g = new ethers.Contract(CFG.guard, GUARD_ABI, provider);
-    return g.minimumOut(CFG.dusd, CFG.weth, amountIn);
+    return g.minimumOut(CFG.dusd, CFG.weth, amountIn, { blockTag });
   }
 
   async function balances(provider) {
@@ -286,11 +287,11 @@ export function makeDemo(ethers) {
   const question = (agent, c) => guardI.encodeFunctionData("validate", [CFG.policyId, agent, agent, c.target, c.value, c.data]);
 
   /** Asks the live guard, in the vault's name, about every call of a batch. Read-only: null when all pass. */
-  async function askGuard(provider, agent, calls, onStep = () => {}) {
+  async function askGuard(provider, agent, calls, onStep = () => {}, blockTag = "latest") {
     for (const [i, c] of calls.entries()) {
       onStep(i, "asking");
       try {
-        await provider.call({ from: CFG.vault, to: CFG.guard, data: question(agent, c) });
+        await provider.call({ from: CFG.vault, to: CFG.guard, data: question(agent, c), blockTag });
       } catch (err) {
         const no = refusal(err);
         onStep(i, "refused");

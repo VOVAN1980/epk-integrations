@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>EPK Integrations: the guard answers live</title>
-<meta name="description" content="An AI agent signs a trade, a contract reads every byte of it. Pick a batch and the guard on Base Sepolia answers live: no wallet, nothing to install.">
+<meta name="description" content="An AI agent signs a trade, a contract decodes every call in it before the vault runs it. Pick a batch and the guard on Base Sepolia answers live: no wallet, nothing to install.">
 <meta property="og:title" content="EPK Integrations: the guard answers live">
-<meta property="og:description" content="An AI agent signs a trade, a contract reads every byte of it. Pick a batch and the guard answers live from a public test network.">
+<meta property="og:description" content="An AI agent signs a trade, a contract decodes every call in it before the vault runs it. Pick a batch and the guard answers live from a public test network.">
 <meta property="og:image" content="https://vovan1980.github.io/epk-integrations/og.jpg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
@@ -14,10 +14,10 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#020204">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2322d3ee' stroke-width='2'%3E%3Cpath d='M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5'/%3E%3C/svg%3E">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500;700&family=Outfit:wght@500;600;700;800&display=swap" rel="stylesheet">
+<link rel="preload" href="fonts/outfit.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="fonts/inter.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="page.css">
+<noscript><style>.rise > * { opacity: 1; transform: none; }</style></noscript>
 <script type="importmap">
 {
   "imports": {
@@ -47,7 +47,7 @@
     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5"/></svg>
     <span>EPK <small>Integrations</small></span>
   </a>
-  <nav aria-label="Main"><a href="#bytes">The bytes</a><a href="#path">The path</a><a href="#record">On the record</a></nav>
+  <nav aria-label="Main"><a href="#bytes">The bytes</a><a href="#path">How it works</a><a href="#record">Transactions</a></nav>
   <div class="net" title="Read from a public node every ten seconds"><i></i><span>Base Sepolia</span><b id="block">…</b></div>
   <a class="git" href="https://github.com/VOVAN1980/epk-integrations" target="_blank" rel="noopener" aria-label="Source code on GitHub"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 .5C5.4.5 0 5.9 0 12.5c0 5.3 3.4 9.8 8.2 11.4.6.1.8-.3.8-.6v-2.1c-3.3.7-4-1.6-4-1.6-.6-1.4-1.4-1.8-1.4-1.8-1-.7.1-.7.1-.7 1.2.1 1.9 1.2 1.9 1.2 1.1 1.8 2.8 1.3 3.5 1 .1-.8.4-1.3.8-1.6-2.7-.3-5.5-1.3-5.5-5.9 0-1.3.5-2.4 1.2-3.2-.1-.3-.5-1.5.1-3.2 0 0 1-.3 3.3 1.2a11.5 11.5 0 0 1 6 0C17.3 4.7 18.3 5 18.3 5c.7 1.7.2 2.9.1 3.2.8.8 1.2 1.9 1.2 3.2 0 4.6-2.8 5.6-5.5 5.9.4.4.8 1.1.8 2.2v3.3c0 .3.2.7.8.6A12 12 0 0 0 24 12.5C24 5.9 18.6.5 12 .5z"/></svg></a>
 </header>
@@ -55,16 +55,16 @@
 <main>
   <section class="stage" aria-label="Live demo">
     <canvas id="scene" aria-hidden="true"></canvas>
-    <div class="tag" id="tagAgent"><b>AI agent</b><span>signs the batch</span></div>
+    <div class="tag" id="tagAgent"><b>AI agent</b><span>played by you</span></div>
     <div class="tag" id="tagMarket"><b>Uniswap v4</b><span>the real contracts</span></div>
-    <div class="tag" id="tagVault"><b>EPK vault</b><span id="holds">reading…</span></div>
+    <div class="tag" id="tagVault"><b>EPK vault, shielded by the guard</b><span id="holds">reading…</span></div>
 
     <div class="say" id="say">
-      <p class="eyebrow">Uniswap Guard, live on a test network</p>
+      <p class="eyebrow">Uniswap guard for AI agents · testnet</p>
       <p id="spoken" class="unseen" aria-live="polite"></p>
       <div id="reply">
         <h1>The agent signs.<br><em>The contract decides.</em></h1>
-        <p class="lead">Pick what the agent signs. A guard contract reads every call before the vault runs it, and answers you live. No wallet needed.</p>
+        <p class="lead">An AI agent can be tricked, or its key stolen. So a guard contract checks every trade before the vault runs it. Play the agent: pick the honest trade or an attack. The answer is live; nothing is signed or sent.</p>
       </div>
       <button class="send" id="send" hidden>Sign it and send it</button>
     </div>
@@ -72,17 +72,17 @@
 
     <div class="deck">
       <ol id="batch" aria-label="The five calls of the batch">
-        <li><b>approve</b><span>dUSD for Permit2</span><i></i></li>
-        <li><b>permit</b><span>for the router</span><i></i></li>
-        <li><b>swap<small id="swapName"></small></b><span>Universal Router</span><i></i></li>
-        <li><b>revoke</b><span>from the router</span><i></i></li>
-        <li><b>revoke</b><span>from Permit2</span><i></i></li>
+        <li><b>approve</b><span data-short="Permit2">dUSD for Permit2</span><i></i></li>
+        <li><b>approve</b><span data-short="router">the router, in Permit2</span><i></i></li>
+        <li><b>swap<small id="swapName"></small></b><span data-short="Uniswap">Universal Router</span><i></i></li>
+        <li><b>revoke</b><span data-short="router">from the router</span><i></i></li>
+        <li><b>revoke</b><span data-short="Permit2">from Permit2</span><i></i></li>
       </ol>
       <div class="dock" role="group" aria-label="What the agent signs">
-        <button class="shot good" data-kind="safe"><kbd>1</kbd><b>Honest swap</b><span>2 dUSD for WETH, back to the vault</span></button>
-        <button class="shot" data-kind="thief"><kbd>2</kbd><b>Pay a stranger</b><span>the output leaves for another address</span></button>
-        <button class="shot" data-kind="anyPrice"><kbd>3</kbd><b>Sell at any price</b><span>the least it must bring: 1 wei</span></button>
-        <button class="shot" data-kind="roundTrip"><kbd>4</kbd><b>There and back</b><span>so the daily limit sees only the loss</span></button>
+        <button class="shot good" data-kind="safe"><kbd>1<small>trade</small></kbd><b>Honest swap</b><span>2 dUSD for WETH, back to the vault</span></button>
+        <button class="shot" data-kind="thief"><kbd>2<small>attack</small></kbd><b>Pay a stranger</b><span>the WETH goes to someone else</span></button>
+        <button class="shot" data-kind="anyPrice"><kbd>3<small>attack</small></kbd><b>Sell at any price</b><span>it accepts 1 wei in return</span></button>
+        <button class="shot" data-kind="roundTrip"><kbd>4<small>attack</small></kbd><b>Round trip</b><span>sell and buy back in one batch</span></button>
         <button class="run" id="all"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M7 4.5v15l12.5-7.5z"/></svg>All four</button>
       </div>
     </div>
@@ -100,33 +100,40 @@
       <div class="decoded">
         <h3>Decoded from the bytes</h3>
         <ul id="tree"></ul>
+        <form id="own" class="own">
+          <h3>Try your own numbers</h3>
+          <p>Sell <input id="ownIn" type="number" inputmode="decimal" min="0" step="any" value="50" required aria-label="dUSD to sell"> dUSD for at least
+            <input id="ownOut" type="number" inputmode="decimal" min="0" step="any" value="0.02" required aria-label="WETH it must bring"> WETH <button>Ask the guard</button></p>
+          <p class="hint" id="ownSays" aria-live="polite">Nothing is sent. Try too cheap, or too much at once.</p>
+        </form>
         <h3>Ask the guard without this page</h3>
-        <div class="cmd"><code id="command">Pick a batch above.</code><button id="copy">Copy</button></div>
-        <p class="hint">With Foundry's <code>cast</code>. <code>0x</code> means allowed, anything else is the refusal. A batch carries a deadline of five minutes: pick it again for a fresh command.</p>
+        <div class="cmd"><code id="command">Pick a batch above.</code><button id="copy" hidden>Copy</button></div>
+        <p class="hint">With Foundry's <code>cast</code>. <code>0x</code> means allowed, <code>execution reverted</code> means refused. <span id="raw"></span> The command asks at the same block, so it gives the same answer later.</p>
       </div>
     </div>
   </section>
 
   <section class="band rise" id="path">
     <header>
-      <p class="eyebrow">Where it stands</p>
-      <h2>Read before. Weighed after.</h2>
-      <p class="lead">The guard holds no money and has no rights over it. It can do one thing: say no, and then the whole batch never happened.</p>
+      <p class="eyebrow">How it works</p>
+      <h2>Checked before. Checked after.</h2>
+      <p class="lead">EPK (Execution Policy Kernel) is a vault for AI agents: its owner sets the limits and the guards. The guard holds no money and cannot move any. It can do one thing: say no, and then the whole batch never happened.</p>
     </header>
     <ol class="path">
-      <li><b>Signature</b><p>Only an agent the owner has listed can sign for the vault.</p></li>
-      <li><b>Limits</b><p>Allowed targets and a daily limit, kept by the vault itself.</p></li>
+      <li><b>Vault, before</b><p>The batch is signed with the key the owner has set, sent from a listed address, and calls only allowed contracts.</p></li>
       <li class="lit"><b>Guard, before</b><p>Every call decoded: tokens, pool, hook, price against Chainlink, where the output goes.</p></li>
       <li><b>Uniswap</b><p>The real Universal Router and v4 PoolManager.</p></li>
-      <li class="lit"><b>Guard, after</b><p>What really arrived is weighed. Too little, and everything is rolled back.</p></li>
+      <li class="lit"><b>Guard, after</b><p>What really arrived is compared with the guaranteed minimum. Too little, and everything is rolled back.</p></li>
+      <li><b>Daily limit</b><p>Everything that left the vault counts against its daily limit. Too much, and the whole batch is rolled back.</p></li>
     </ol>
   </section>
 
   <section class="band rise" id="record">
     <header>
-      <p class="eyebrow">On the record</p>
-      <h2><span id="sent">13</span> transactions sent. <em class="bad"><span id="reverted">8</span> turned back by the chain.</em></h2>
-      <p class="lead">Signed, sent and paid for on public test networks: <span id="passed">5</span> passed, the rest reverted and moved nothing. The states below are read live; each line opens in the network's explorer.</p>
+      <p class="eyebrow">Transactions</p>
+      <h2><span id="sent">13</span> transactions sent. <em class="bad"><span id="reverted">8</span> refused by the guards.</em></h2>
+      <p class="lead">Signed, sent and paid for on public test networks by the founder's wallet, which plays the agent: <span id="passed">5</span> passed, the rest reverted and moved nothing. The status of each one is read live, and each line opens in the network's explorer.</p>
+      <p class="hint">Beyond these: 70 tests, among them <a href="https://github.com/VOVAN1980/epk-integrations#tested-on-real-uniswap" target="_blank" rel="noopener">23 attacks</a> on a fork of Base mainnet with Uniswap's real router and pools. The sources of both guards are verified in the explorers.</p>
     </header>
     <div class="tabs" role="tablist" aria-label="Network">
       <button role="tab" aria-selected="true" aria-controls="panel-base" data-net="base">Uniswap Guard <small>Base Sepolia</small></button>

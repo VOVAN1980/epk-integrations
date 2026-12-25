@@ -17,7 +17,8 @@ immutable **guard**: it can only refuse, it never moves funds and holds no permi
 
 **See the guard answer live: https://vovan1980.github.io/epk-integrations/** (no wallet, nothing to install).
 
-Both run on the current EPK core, release **2.4.2**. Test networks only, no independent audit yet.
+Both run on the current EPK core, release **2.4.2**. The sources of all demo contracts are verified in the explorers with a
+full match. Test networks only, no independent audit yet.
 
 ## How this repository works
 
@@ -155,7 +156,8 @@ Four batches signed (EIP-712) and sent from the founder's wallet
 | Attack: there and back in one batch | [`0x2af4…7aca`](https://sepolia.basescan.org/tx/0x2af4769a02947e881abfb65bd695f1dd35d2d1d375355db2729ad09257947aca) | reverted `BuysBackWhatItSold` |
 
 **Try it: https://vovan1980.github.io/epk-integrations/** — the page asks the live guard what it says to each of these
-batches: no wallet, no signature, nothing is sent. Only the vault's policy signer can send batches
+batches: no wallet, no signature, nothing is sent. It shows the bytes that decide and prints a `cast call` that repeats the
+answer without the page. Only the vault's policy signer can send batches
 (`script/base/run-demo.mjs`).
 
 The demo pool has no arbitrage bots: if ETH moves, run [`script/ResyncPool.s.sol`](script/ResyncPool.s.sol) once to bring
