@@ -2,6 +2,10 @@
 import { CFG, RUNS, SCENARIOS, makeDemo, makeReader } from "./app.js";
 
 const E = window.ethers;
+if (!E) {
+  document.querySelector("#reply .lead").textContent = "The page could not load its library from cdnjs.cloudflare.com. Please allow that address and reload.";
+  throw new Error("ethers did not load");
+}
 const demo = makeDemo(E);
 const read = makeReader(E);
 const AMOUNT = 2_000_000n; // 2 dUSD
@@ -38,7 +42,6 @@ const PLAIN = {
 const say = $("say");
 /** Letters settle out of random hex. */
 async function settle(el, text) {
-  el.setAttribute("aria-label", text);
   if (!calm) for (let i = 0; i <= text.length; i += 0.5) {
     el.textContent = text.slice(0, i) + Array.from(text.slice(Math.floor(i)), (c) => (c === " " ? " " : "0123456789ABCDEF"[Math.floor(Math.random() * 16)])).join("");
     await pause(24);
@@ -49,6 +52,7 @@ function answer(cls, big, small, ...more) {
   const title = h("h2", { class: "word" }, big);
   say.className = "say " + cls;
   $("reply").replaceChildren(title, h("p", { class: "lead" }, small), ...more.filter(Boolean));
+  $("spoken").textContent = `${big}. ${small}`; // for screen readers: only the finished words
   return settle(title, big);
 }
 const steps = all("#batch li");
@@ -200,6 +204,7 @@ function row({ ok, title, verdict, block, href, tx }) {
 const count = { base: [], hedera: [] };
 function tally() {
   const rows = [...count.base, ...count.hedera];
+  if (rows.length < 13 || rows.includes(null)) return; // not everything is read: the numbers of the record stay
   $("sent").textContent = rows.length;
   $("passed").textContent = rows.filter((ok) => ok).length;
   $("reverted").textContent = rows.filter((ok) => ok === false).length;
