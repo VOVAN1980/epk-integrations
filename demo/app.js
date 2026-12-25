@@ -8,8 +8,8 @@ export const CFG = {
   chainName: "Base Sepolia",
   rpc: "https://sepolia.base.org",
   explorer: "https://sepolia.basescan.org",
-  vault: "0x8B7c46020A12Dd74C5cf1D46CBF0F7978ff86F43",
-  guard: "0x81Ac99466291D2324bf459c7345F5506D9b90158",
+  vault: "0xC1b57f84864b685bC31F7911cb8381773AC09b01",
+  guard: "0x77AF61f66d3B4C1de757a469a11AFdE1f14bB665",
   dusd: "0x73a79604Bc39b1f6B57Cc68159EE3fc041Ac7Dd9",
   weth: "0x4200000000000000000000000000000000000006",
   router: "0x8702463e73f74d0b6765aBceb314Ef07aCb92650", // Universal Router 2.1.2
@@ -41,7 +41,7 @@ const GUARD_ABI = [
   "error PriceTooLow(uint256 minimumOut,uint256 required)", "error PriceTooHigh(uint256 maximumIn,uint256 allowed)",
   "error StalePrice(address token)", "error BadPrice(address token)",
   "error BalanceCheckFailed(address token,int256 actual,int256 required)", "error RecipientNotAllowed(address recipient)",
-  "error BuysBackWhatItSold(address token)",
+  "error BuysBackWhatItSold(address token)", "error BatchLosesTooMuch(uint256 paid,uint256 got)", "error BadEncoding()",
 ];
 const ERC20_ABI = ["function approve(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)"];
 const PERMIT2_ABI = ["function approve(address token,address spender,uint160 amount,uint48 expiration)"];
@@ -50,14 +50,16 @@ const ROUTER_ABI = [
   "error V4TooLittleReceived(uint256 minAmountOutReceived,uint256 amountReceived)",
 ];
 
-/** Runs already recorded on Base Sepolia (sent from the founder's wallet 0xA2BD…E15f8, 2026-12-03). */
+/** Runs recorded on Base Sepolia (sent from the founder's wallet 0xA2BD…15f8, 2026-12-25): deployments/base-sepolia.runs.json. */
 export const RUNS = [
-  { kind: "safe", tx: "0x382a7b3488dbd754b7f51ac12ef8ed87b3f4738c5d3c116a50500c1d65488271",
-    verdict: "allowed", result: "2 dUSD → 0.001243 WETH (guard minimum 0.001209)" },
-  { kind: "thief", tx: "0x70dd72a0fc86ee5030edcd9c1ba46201c16507805d9f150f10c290351c5dde8c",
+  { kind: "safe", tx: "0xc829cf21eeaac4b0e4f90f22db947ef720170cb0a6598c1823c0ccaebf56b5c9",
+    verdict: "allowed", result: "2 dUSD → 0.001265 WETH (guard minimum 0.001256)" },
+  { kind: "thief", tx: "0xe6eb416c402b863bc162442173b9b1449f6c4481a91687e32b52f22b2fa6f951",
     verdict: "UnsupportedV4Action(14)", result: "reverted — nothing left the vault" },
-  { kind: "anyPrice", tx: "0x0ae867a6528158d22c31077b49dcced903a8e62e8cb7967e1cfe21826f9c2152",
-    verdict: "PriceTooLow(1, 1212007876352544)", result: "reverted — nothing left the vault" },
+  { kind: "anyPrice", tx: "0xb137557b8f61b9f8761e287a0ba4e440566e730f2fd4aa48087e553c216a7c96",
+    verdict: "PriceTooLow(1, 1255832461991617)", result: "reverted — nothing left the vault" },
+  { kind: "roundTrip", tx: "0x2af4769a02947e881abfb65bd695f1dd35d2d1d375355db2729ad09257947aca",
+    verdict: "BuysBackWhatItSold(0x73a79604Bc39b1f6B57Cc68159EE3fc041Ac7Dd9)", result: "reverted — nothing left the vault" },
 ];
 
 // v4 actions / Universal Router command
@@ -168,20 +170,24 @@ export function makeDemo(ethers) {
     return vaultI.encodeFunctionData("execute", [CFG.policyId, calls, deadline, signature, "0x"]);
   }
 
-  /** Turns revert data into a readable verdict (guard, vault or router error). */
+  /** Turns revert data into a readable verdict, and says who refused: the guard, the vault or Uniswap's router. */
   function explain(data) {
-    if (!data || data === "0x") return { name: "Reverted", args: [] };
-    for (const iface of [guardI, vaultI, routerI]) {
+    if (data === "0x") return { by: "contract", name: "Reverted", args: [] };
+    for (const [by, iface] of [["guard", guardI], ["vault", vaultI], ["router", routerI]]) {
       try {
         const e = iface.parseError(data);
-        if (e) return { name: e.name, args: e.args.map(String) };
+        if (e) return { by, name: e.name, args: e.args.map(String) };
       } catch (_) { /* next */ }
     }
-    return { name: "Unknown error", args: [data.slice(0, 10)] };
+    return { by: "contract", name: "Unknown error", args: [data.slice(0, 10)] };
   }
 
-  function revertData(err) {
-    return err?.data ?? err?.info?.error?.data ?? err?.error?.data ?? err?.revert?.data ?? null;
+  /** The data of a refusal. A node that is down, limits requests or fails has not refused anything: that is thrown on. */
+  function refusal(err) {
+    const data = err?.data ?? err?.info?.error?.data ?? err?.error?.data ?? err?.revert?.data;
+    if (typeof data === "string" && data.startsWith("0x")) return explain(data);
+    if (err?.code === "CALL_EXCEPTION" && /revert/i.test(err?.info?.error?.message ?? err?.shortMessage ?? "")) return explain("0x");
+    throw err;
   }
 
   async function quote(provider, amountIn) {
@@ -205,7 +211,7 @@ export function makeDemo(ethers) {
       await provider.call({ from, to: CFG.vault, data });
       return null;
     } catch (err) {
-      return explain(revertData(err));
+      return refusal(err);
     }
   }
 
@@ -216,13 +222,11 @@ export function makeDemo(ethers) {
       try {
         await provider.call({ from: CFG.vault, to: CFG.guard, data });
       } catch (err) {
-        const raw = revertData(err);
-        if (!raw) throw err; // no answer from the node is not an answer from the guard
-        return explain(raw);
+        return refusal(err);
       }
     }
     return null;
   }
 
-  return { buildCalls, typedData, executeData, explain, quote, balances, nonce, simulate, askGuard, revertData };
+  return { buildCalls, typedData, executeData, explain, quote, balances, nonce, simulate, askGuard };
 }

@@ -21,6 +21,7 @@ import {IEPKGuardHooks, IVersionedVaultLike, IChainlinkFeed, IERC20Like} from ".
 ///           and TAKE_ALL (pay from and take to the vault); every pool's hook must be none or listed;
 ///         - token approvals only to Permit2, and Permit2 allowances only to a configured router, capped
 ///           and expiring soon; other Permit2 functions are refused;
+///         - `deposit()` on the wrapped native token passes (wrapping, booked like a trade);
 ///         - plain transfers pass (the vault checks recipients and limits) except to the routers, Permit2,
 ///           the v4 PoolManager or the wrapped native token, where anyone could take them or they are lost.
 ///
@@ -30,6 +31,12 @@ import {IEPKGuardHooks, IVersionedVaultLike, IChainlinkFeed, IERC20Like} from ".
 ///         A batch never buys back what it has sold. The vault charges a batch's NET outflow, so trades there and
 ///         back would cost the daily limit only their loss, and a stolen key could turn the whole limit into
 ///         slippage. One way, a trade is charged in full.
+///
+///         A batch as a whole may lose no more than one swap may. Otherwise a route cut into steps would lose
+///         `maxSlippageBps` on every step, while the tokens in between cost no limit at all.
+///
+///         Addresses are only accepted where a word starts, so a ThreatFeedGuard next to this guard sees them.
+///         (Tokens packed inside a V3 path it cannot see; this guard's own list covers them.)
 ///
 ///         It can only refuse: it holds no permissions and never moves funds. Nothing can be changed after
 ///         deployment; new rules are a new guard, switched in through the vault's timelock.
@@ -70,9 +77,10 @@ contract UniswapGuard is IEPKGuardHooks {
 
     /// @dev One token a swap in the current batch touched, for the after-batch balance check.
     struct Pending {
-        address token;
+        address token; // NATIVE = address(0), only ever wrapped here
         uint256 before; // vault balance when the batch's first swap was seen (before anything ran)
-        int256 minDelta; // guaranteed net change: + minimum outputs, - maximum inputs
+        int256 minDelta; // guaranteed net change: + minimum outputs, - maximum inputs, and wraps
+        int256 traded; // the part of `minDelta` that comes from swaps
         bool sold; // a swap of this batch pays with it: no later swap may buy it back
     }
 
@@ -140,13 +148,15 @@ contract UniswapGuard is IEPKGuardHooks {
 
     uint64 public constant MIN_VAULT_VERSION = 20_100; // vault 2.1.0+ calls afterBatch
     uint256 public constant MAX_SLIPPAGE_BPS = 1_000; // 10 %
-    /// @notice Raised when a rule of this guard changes (2: a batch never buys back what it has sold). Guards are
-    ///         immutable: a vault upgrade does not replace them, the owner switches to a new one through the timelock.
+    /// @notice Raised when a rule of this guard changes (2: a batch never buys back what it has sold, and loses no more
+    ///         than one swap may). Guards are immutable: a vault upgrade does not replace them, the owner switches to a
+    ///         new one through the timelock.
     uint256 public constant RULES = 2;
     uint256 public constant MAX_COMMANDS = 8;
     uint256 public constant MAX_V4_ACTIONS = 8;
     uint256 public constant MAX_V2_PATH = 4; // tokens
     uint256 public constant MAX_HOPS = 3; // V3 and V4
+    address public constant NATIVE = address(0);
     uint256 private constant BPS = 10_000;
     uint256 private constant V3_ADDR = 20;
     uint256 private constant V3_HOP = 23; // address + uint24 fee
@@ -179,6 +189,7 @@ contract UniswapGuard is IEPKGuardHooks {
     bytes4 private constant SEL_APPROVE = 0x095ea7b3;
     bytes4 private constant SEL_INCREASE_ALLOWANCE = 0x39509351;
     bytes4 private constant SEL_SET_APPROVAL_FOR_ALL = 0xa22cb465;
+    bytes4 private constant SEL_DEPOSIT = 0xd0e30db0; // deposit() of the wrapped native token
 
     // ------------------------------------------------------------------ state (set once)
 
@@ -224,6 +235,8 @@ contract UniswapGuard is IEPKGuardHooks {
     error BalanceCheckFailed(address token, int256 actual, int256 required);
     error RecipientNotAllowed(address recipient);
     error BuysBackWhatItSold(address token);
+    error BatchLosesTooMuch(uint256 paid, uint256 got);
+    error BadEncoding();
 
     // ------------------------------------------------------------------ setup
 
@@ -264,6 +277,7 @@ contract UniswapGuard is IEPKGuardHooks {
             _tokens[t.token] = TokenConfig(t.feed, td, fd, t.maxAge, t.maxAmountIn, t.minPrice, t.maxPrice);
             _tokenList.push(t.token);
         }
+        if (c.wrappedNative != address(0) && _tokens[c.wrappedNative].feed == address(0)) revert BadConfig();
     }
 
     // ------------------------------------------------------------------ views
@@ -324,8 +338,7 @@ contract UniswapGuard is IEPKGuardHooks {
     function _validate(address caller, address vault, address target, uint256 value, bytes calldata data) internal {
         if (isRouter[target]) {
             if (value != 0) revert NativeNotAllowed();
-            uint64 v = IVersionedVaultLike(vault).vaultVersion();
-            if (v < MIN_VAULT_VERSION) revert VaultTooOld(v);
+            _requireVersion(vault);
             _checkRouterCall(_pending[_key(caller, vault)], vault, target, data);
             return;
         }
@@ -342,6 +355,14 @@ contract UniswapGuard is IEPKGuardHooks {
             return;
         }
         bytes4 sel = bytes4(data[:4]);
+        if (sel == SEL_DEPOSIT && target == wrappedNative) {
+            // both sides are expected after the batch, so a wrap hides no short swap
+            _requireVersion(vault);
+            Pending[] storage list = _pending[_key(caller, vault)];
+            _add(list, vault, NATIVE, -value.toInt256(), 0, false);
+            _add(list, vault, wrappedNative, value.toInt256(), 0, false);
+            return;
+        }
         if (target == poolManager) revert UnsupportedCall(target, sel);
         if (sel == SEL_TRANSFER || sel == SEL_TRANSFER_FROM) {
             address to = sel == SEL_TRANSFER ? abi.decode(data[4:], (address)) : _secondAddress(data[4:]);
@@ -359,6 +380,12 @@ contract UniswapGuard is IEPKGuardHooks {
             return;
         }
         revert UnsupportedCall(target, sel);
+    }
+
+    /// @dev Notes on a batch are cleared by `afterBatch`, which older vaults never call.
+    function _requireVersion(address vault) internal view {
+        uint64 v = IVersionedVaultLike(vault).vaultVersion();
+        if (v < MIN_VAULT_VERSION) revert VaultTooOld(v);
     }
 
     /// @dev Permit2 holds the token allowance; it may only pass it on to a configured Universal Router,
@@ -387,6 +414,7 @@ contract UniswapGuard is IEPKGuardHooks {
         _checkDeadline(deadline);
         uint256 n = commands.length;
         if (n == 0 || n > MAX_COMMANDS || n != inputs.length) revert BadCommands();
+        _requireAlignedInputs(data[4:], n);
         for (uint256 i = 0; i < n; i++) {
             uint8 command = uint8(commands[i]);
             if (command & FLAG_ALLOW_REVERT != 0) revert AllowRevertNotAllowed();
@@ -402,6 +430,20 @@ contract UniswapGuard is IEPKGuardHooks {
         }
     }
 
+    /// @dev `inputs` and each of its elements must start on a word boundary.
+    function _requireAlignedInputs(bytes calldata args, uint256 n) internal pure {
+        uint256 at = uint256(bytes32(args[32:64])); // where `inputs` starts
+        if (at % 32 != 0) revert BadEncoding();
+        for (uint256 i = 0; i < n; i++) {
+            uint256 word = at + 32 + 32 * i;
+            if (uint256(bytes32(args[word:word + 32])) % 32 != 0) revert BadEncoding();
+        }
+    }
+
+    function _requireCanonical(bytes memory canonical, bytes memory given) internal pure {
+        if (keccak256(canonical) != keccak256(given)) revert BadEncoding();
+    }
+
     // ------------------------------------------------------------------ V2 / V3 commands
 
     /// @dev (address recipient, uint256 amount, uint256 limit, address[] path, bool payerIsUser, uint256[] minHopPriceX36)
@@ -409,6 +451,8 @@ contract UniswapGuard is IEPKGuardHooks {
         (address recipient, uint256 amount, uint256 limit, address[] memory path, bool payerIsUser) =
             abi.decode(input, (address, uint256, uint256, address[], bool));
         _checkEnds(vault, recipient, payerIsUser);
+        (,,, uint256 at) = abi.decode(input, (uint256, uint256, uint256, uint256)); // where the path starts
+        if (at % 32 != 0) revert BadEncoding();
         uint256 n = path.length;
         if (n < 2 || n > MAX_V2_PATH) revert BadPath();
         for (uint256 i = 0; i < n; i++) {
@@ -466,22 +510,27 @@ contract UniswapGuard is IEPKGuardHooks {
         (bytes memory actions, bytes[] memory params) = abi.decode(input, (bytes, bytes[]));
         uint256 n = actions.length;
         if (n == 0 || n > MAX_V4_ACTIONS || n != params.length) revert BadCommands();
+        _requireCanonical(abi.encode(actions, params), input);
         for (uint256 i = 0; i < n; i++) {
             uint8 action = uint8(actions[i]);
             if (action == SWAP_EXACT_IN_SINGLE) {
                 V4ExactInSingle memory p = abi.decode(params[i], (V4ExactInSingle));
+                _requireCanonical(abi.encode(p), params[i]);
                 (address tin, address tout) = _v4Single(p.poolKey, p.zeroForOne);
                 _checkAndRecord(list, vault, Swap(tin, tout, true, p.amountIn, p.amountOutMinimum));
             } else if (action == SWAP_EXACT_OUT_SINGLE) {
                 V4ExactOutSingle memory p = abi.decode(params[i], (V4ExactOutSingle));
+                _requireCanonical(abi.encode(p), params[i]);
                 (address tin, address tout) = _v4Single(p.poolKey, p.zeroForOne);
                 _checkAndRecord(list, vault, Swap(tin, tout, false, p.amountOut, p.amountInMaximum));
             } else if (action == SWAP_EXACT_IN) {
                 V4ExactIn memory p = abi.decode(params[i], (V4ExactIn));
+                _requireCanonical(abi.encode(p), params[i]);
                 address tout = _v4Path(p.currencyIn, p.path, true);
                 _checkAndRecord(list, vault, Swap(p.currencyIn, tout, true, p.amountIn, p.amountOutMinimum));
             } else if (action == SWAP_EXACT_OUT) {
                 V4ExactOut memory p = abi.decode(params[i], (V4ExactOut));
+                _requireCanonical(abi.encode(p), params[i]);
                 address tin = _v4Path(p.currencyOut, p.path, false);
                 _checkAndRecord(list, vault, Swap(tin, p.currencyOut, false, p.amountOut, p.amountInMaximum));
             } else if (action == SETTLE_ALL || action == TAKE_ALL) {
@@ -536,10 +585,10 @@ contract UniswapGuard is IEPKGuardHooks {
             uint256 allowed = _maxIn(s.tokenIn, s.tokenOut, s.amount);
             if (s.limit > allowed) revert PriceTooHigh(s.limit, allowed);
         }
-        uint256 maxIn = s.exactIn ? s.amount : s.limit;
-        uint256 minOut = s.exactIn ? s.limit : s.amount;
-        _add(list, vault, s.tokenIn, -maxIn.toInt256(), true);
-        _add(list, vault, s.tokenOut, minOut.toInt256(), false);
+        int256 maxIn = (s.exactIn ? s.amount : s.limit).toInt256();
+        int256 minOut = (s.exactIn ? s.limit : s.amount).toInt256();
+        _add(list, vault, s.tokenIn, -maxIn, -maxIn, true);
+        _add(list, vault, s.tokenOut, minOut, minOut, false);
     }
 
     function _minOut(address tokenIn, address tokenOut, uint256 amountIn) internal view returns (uint256) {
@@ -606,16 +655,28 @@ contract UniswapGuard is IEPKGuardHooks {
         return keccak256(abi.encode(caller, vault));
     }
 
-    function _add(Pending[] storage list, address vault, address token, int256 delta, bool sold) internal {
+    function _balance(address token, address vault) internal view returns (uint256) {
+        return token == NATIVE ? vault.balance : IERC20Like(token).balanceOf(vault);
+    }
+
+    /// @dev Exact worth of an amount at feed prices, in units all tokens share (no rounding).
+    function _worth(address token, int256 amount) internal view returns (uint256) {
+        return uint256(amount < 0 ? -amount : amount) * _price(token) * 10 ** (24 - _tokens[token].tokenDecimals);
+    }
+
+    function _add(Pending[] storage list, address vault, address token, int256 delta, int256 traded, bool sold)
+        internal
+    {
         uint256 n = list.length;
         for (uint256 i = 0; i < n; i++) {
             if (list[i].token == token) {
                 list[i].minDelta += delta;
+                list[i].traded += traded;
                 if (sold) list[i].sold = true;
                 return;
             }
         }
-        list.push(Pending(token, IERC20Like(token).balanceOf(vault), delta, sold));
+        list.push(Pending(token, _balance(token, vault), delta, traded, sold));
     }
 
     // slither-disable-next-line calls-loop
@@ -623,11 +684,15 @@ contract UniswapGuard is IEPKGuardHooks {
         bytes32 key = _key(caller, vault);
         Pending[] storage list = _pending[key];
         uint256 n = list.length;
+        (uint256 paid, uint256 got) = (0, 0);
         for (uint256 i = 0; i < n; i++) {
             Pending memory p = list[i];
-            int256 actual = IERC20Like(p.token).balanceOf(vault).toInt256() - p.before.toInt256();
+            int256 actual = _balance(p.token, vault).toInt256() - p.before.toInt256();
             if (actual < p.minDelta) revert BalanceCheckFailed(p.token, actual, p.minDelta);
+            if (p.traded < 0) paid += _worth(p.token, p.traded);
+            else if (p.traded > 0) got += _worth(p.token, p.traded);
         }
+        if (got * BPS < paid * (BPS - maxSlippageBps)) revert BatchLosesTooMuch(paid, got);
         delete _pending[key];
     }
 }

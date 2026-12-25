@@ -25,6 +25,7 @@ interface IWETH9 {
 /// Swaps in the demo pool until its price reaches a target, then returns what is left to `to`.
 contract PoolResyncer {
     IPoolManager public immutable pm;
+    address public immutable maker = msg.sender;
 
     constructor(IPoolManager pm_) {
         pm = pm_;
@@ -33,6 +34,7 @@ contract PoolResyncer {
     function resync(PoolKey calldata key, bool zeroForOne, uint256 maxIn, uint160 targetSqrtPriceX96, address to)
         external
     {
+        require(msg.sender == maker, "not yours"); // tokens lie here between two transactions
         pm.unlock(abi.encode(key, zeroForOne, maxIn, targetSqrtPriceX96, to));
         address tokenIn = Currency.unwrap(zeroForOne ? key.currency0 : key.currency1);
         uint256 left = IERC20(tokenIn).balanceOf(address(this));

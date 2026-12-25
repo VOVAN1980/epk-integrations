@@ -30,7 +30,8 @@ const guardI = new ethers.Interface([
   "error SystemContractNotAllowed(address target)", "error TokenNotAllowed(address token)",
   "error AccountNotVault(address account)", "error RecipientNotAllowed(address recipient)", "error BadAmount()",
   "error NativeWithCall(address target)", "error HbarAboveUsdCap(uint256 tinybars, uint256 maxTinybars)",
-  "error ExchangeRateUnavailable()", "function maxTinybarsPerBatch() returns (uint256)",
+  "error ExchangeRateUnavailable()", "error NotTracked(address token)",
+  "error TransferNotMade(address token, uint256 left, uint256 promised)", "function maxTinybarsPerBatch() returns (uint256)",
 ]);
 const htsI = new ethers.Interface([
   "function associateToken(address account, address token) returns (int64)",
@@ -41,6 +42,7 @@ const hasI = new ethers.Interface(["function hbarApprove(address owner, address 
 const erc20I = new ethers.Interface(["function transfer(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)"]);
 
 const provider = new ethers.JsonRpcProvider(RPC, 296);
+if ((await provider.send("eth_chainId", [])) !== "0x128" || d.chainId !== 296) throw new Error("not Hedera testnet");
 const w = new ethers.Wallet(process.env.OWNER_PK, provider);
 const client = Client.forTestnet().setOperator(
   AccountId.fromString(setup.ownerAccountId), PrivateKey.fromStringECDSA(process.env.OWNER_PK.replace(/^0x/, "")),
@@ -63,6 +65,8 @@ const BATCHES = [
     calls: [call(d.owner, "0x", 15n * HBAR)] },
   { id: "attack-hts-to-thief", title: "Attack: HTS transferToken of 100 hUSD to the thief",
     calls: [call(HTS, htsI.encodeFunctionData("transferToken", [d.husd, d.vault, THIEF, 100_000_000n]))] },
+  { id: "failed-hts-transfer", title: "HTS cannot make this transfer (more than the vault holds) and answers with a code: the batch fails",
+    calls: [call(HTS, htsI.encodeFunctionData("transferToken", [d.husd, d.vault, d.owner, 5_000_000_000n]))] },
 ];
 
 function decode(data) {
@@ -72,7 +76,12 @@ function decode(data) {
   }
   return data.slice(0, 10);
 }
-const revertData = (e) => e?.data ?? e?.info?.error?.data ?? e?.error?.data ?? null;
+/** The refusal in an error. A node that is down or limits requests has refused nothing: that stops the run. */
+function refusal(e) {
+  const data = e?.data ?? e?.info?.error?.data ?? e?.error?.data;
+  if (typeof data === "string" && data.startsWith("0x")) return decode(data);
+  throw e;
+}
 
 async function journal(entry) {
   const msg = JSON.stringify({ vault: d.vault, ...entry });
@@ -83,7 +92,8 @@ async function journal(entry) {
 
 const only = process.argv.slice(2);
 const runsFile = new URL("../../deployments/hedera-testnet.runs.json", import.meta.url);
-const runs = fs.existsSync(runsFile) ? JSON.parse(fs.readFileSync(runsFile)) : [];
+// runs of an earlier vault stay in the git history
+const runs = fs.existsSync(runsFile) ? JSON.parse(fs.readFileSync(runsFile)).filter((r) => r.vault === d.vault) : [];
 for (const b of BATCHES) {
   if (only.length && !only.includes(b.id)) continue;
   let tx, verdict = "allowed";
@@ -103,11 +113,12 @@ for (const b of BATCHES) {
       { policyId: d.policyId, agent: w.address, calls: b.calls, nonce, deadline },
     );
     const data = vaultI.encodeFunctionData("execute", [d.policyId, b.calls, deadline, sig, "0x"]);
-    try { await provider.call({ from: w.address, to: d.vault, data }); } catch (e) { verdict = decode(revertData(e)); }
+    try { await provider.call({ from: w.address, to: d.vault, data }); } catch (e) { verdict = refusal(e); }
     tx = await w.sendTransaction({ to: d.vault, data, gasLimit: 1_000_000n });
   }
   const r = await provider.waitForTransaction(tx.hash);
-  const entry = { id: b.id, title: b.title, tx: tx.hash, status: r.status === 1 ? "success" : "reverted", verdict, block: r.blockNumber };
+  if ((r.status === 1) !== (verdict === "allowed")) throw new Error(`${b.id}: ${verdict} before, status ${r.status} on chain`);
+  const entry = { vault: d.vault, id: b.id, title: b.title, tx: tx.hash, status: r.status === 1 ? "success" : "reverted", verdict, block: r.blockNumber };
   entry.journalSeq = await journal(entry);
   entry.link = `${HASHSCAN}/transaction/${tx.hash}`;
   runs.push(entry);

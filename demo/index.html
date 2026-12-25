@@ -197,7 +197,7 @@ async function run(kind, btn) {
     show(kind, "wait", `<div class="t">2/3 · Asking the chain: would the vault run it?</div>`);
     const verdict = await demo.simulate(read, me, data);
     const pre = verdict
-      ? `<div class="t">⛔ Refused by the guard: ${verdict.name}</div><div>${PLAIN[verdict.name] ?? ""}</div><div class="mono">${verdict.name}(${verdict.args.join(", ")})</div>`
+      ? `<div class="t">⛔ Refused by the ${verdict.by}: ${verdict.name}</div><div>${PLAIN[verdict.name] ?? ""}</div><div class="mono">${verdict.name}(${verdict.args.join(", ")})</div>`
       : `<div class="t">✅ Guard: allowed</div>`;
     show(kind, verdict ? "no" : "wait", pre + `<div>3/3 · Sending it anyway, so the result is on-chain — confirm in MetaMask.</div>`);
     const tx = await signer.sendTransaction({ to: CFG.vault, data, gasLimit: 900_000n });
@@ -222,13 +222,14 @@ refresh().catch(console.error);
 async function showRuns() {
   const box = $("runs");
   for (const r of RUNS) {
-    const rc = await read.getTransactionReceipt(r.tx);
-    const ok = rc && rc.status === 1;
+    const rc = await read.getTransactionReceipt(r.tx).catch(() => null);
+    const ok = rc?.status === 1;
+    const state = rc ? (ok ? "success" : "reverted") : "the node did not answer";
     const div = document.createElement("div");
     div.className = "card";
-    div.innerHTML = `<div class="row"><div><h3>${ok ? "✅" : "⛔"} ${SCENARIOS[r.kind].title}</h3>
+    div.innerHTML = `<div class="row"><div><h3>${r.verdict === "allowed" ? "✅" : "⛔"} ${SCENARIOS[r.kind].title}</h3>
       <p>Guard verdict: <b>${r.verdict}</b> · ${r.result}</p>
-      <p class="mono">block ${rc ? rc.blockNumber : "?"} · from ${rc ? short(rc.from) : "?"} · status ${ok ? "success" : "reverted"} ·
+      <p class="mono">block ${rc ? rc.blockNumber : "?"} · from ${rc ? short(rc.from) : "?"} · status ${state} ·
       <a style="color:inherit" target="_blank" href="${link(r.tx)}">${short(r.tx)}</a></p></div></div>`;
     box.appendChild(div);
   }

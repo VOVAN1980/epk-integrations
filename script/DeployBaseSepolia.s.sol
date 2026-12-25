@@ -11,6 +11,7 @@ import {EPKVaultFactory} from "epk/v2/EPKVaultFactory.sol";
 import {EPKRegistry} from "epk/v2/EPKRegistry.sol";
 
 import {UniswapGuard} from "../contracts/uniswap/UniswapGuard.sol";
+import {DemoCheck} from "./DemoCheck.sol";
 import {V4RangeSeeder} from "./V4RangeSeeder.sol";
 import {PoolKeyLike} from "../test/helpers/V4PoolSeeder.sol";
 
@@ -33,12 +34,19 @@ interface IWETH {
 /// trading on the real Uniswap Universal Router 2.1.2 / Permit2 / v4 PoolManager, priced by real Chainlink.
 /// The founder's wallet (DEMO_OWNER) is the policy signer and the agent: he signs and sends every batch.
 ///
-///   DEPLOYER_PK=... DEMO_OWNER=0x... DEMO_GUARDIAN1=0x... DEMO_GUARDIAN2=0x... \
+///   DEPLOYER_PK=... DEMO_OWNER=0x... DEMO_GUARDIAN1=0x... DEMO_GUARDIAN2=0x... DEMO_RECOVERY=0x... \
 ///   forge script script/DeployBaseSepolia.s.sol --rpc-url https://sepolia.base.org --broadcast
+///   forge script script/DeployBaseSepolia.s.sol --rpc-url https://sepolia.base.org --sig "record()"
+///
+/// The first command only leaves a note; `record()` looks at what is really on chain and then writes the record. A
+/// rehearsal (without --broadcast) writes nothing.
 ///
 /// With DUSD=0x... only a new guard and a new vault are made; the demo dollar and its pool stay. (A guard is
 /// immutable: new rules are a new guard, and a demo vault moves to them by being made again.)
 contract DeployBaseSepolia is Script {
+    string constant RECORD = "./deployments/base-sepolia.json";
+    string constant NOTE = "./deployments/base-sepolia.next.json";
+
     // Base Sepolia (chain 84532)
     address constant UR = 0x8702463e73f74d0b6765aBceb314Ef07aCb92650; // UniversalRouterV2_1_2
     address constant PERMIT2 = 0x000000000022D473030F116dDEE9F6B43aC78BA3;
@@ -54,18 +62,19 @@ contract DeployBaseSepolia is Script {
     int24 constant HALF_WIDTH = 1_000; // liquidity within about ±10 % of the Chainlink price
 
     function run() external {
+        require(block.chainid == 84532, "this is not Base Sepolia");
         uint256 pk = vm.envUint("DEPLOYER_PK");
         address me = vm.addr(pk);
         address owner = vm.envAddress("DEMO_OWNER");
         uint256 poolEth = vm.envOr("POOL_ETH", uint256(0.025 ether));
         address existing = vm.envOr("DUSD", address(0));
-        if (existing != address(0)) return _again(pk, owner, existing);
+        if (existing != address(0)) return _again(pk, me, owner, existing);
 
         vm.startBroadcast(pk);
         DemoUSD dusd = new DemoUSD(me);
         UniswapGuard guard = _guard(address(dusd));
-        (EPKVault vault, uint256 pid) = _vault(owner, address(guard), address(dusd));
         Out memory o;
+        (EPKVault vault, uint256 pid) = _vault(me, owner, address(guard), address(dusd));
         (o.key, o.tl, o.tu, o.liq) = _pool(guard, address(dusd), poolEth, me);
         IERC20(address(dusd)).transfer(address(vault), 1_000e6);
         uint256 ownerGas = vm.envOr("OWNER_GAS", uint256(0.003 ether));
@@ -76,12 +85,12 @@ contract DeployBaseSepolia is Script {
     }
 
     /// A new guard and a new vault for the demo dollar and pool that exist already.
-    function _again(uint256 pk, address owner, address dusd) internal {
-        string memory old = vm.readFile("./deployments/base-sepolia.json");
+    function _again(uint256 pk, address me, address owner, address dusd) internal {
+        string memory old = vm.readFile(RECORD);
         require(vm.parseJsonAddress(old, ".dusd") == dusd, "another demo dollar");
         vm.startBroadcast(pk);
         UniswapGuard guard = _guard(dusd);
-        (EPKVault vault, uint256 pid) = _vault(owner, address(guard), dusd);
+        (EPKVault vault, uint256 pid) = _vault(me, owner, address(guard), dusd);
         IERC20(dusd).transfer(address(vault), 1_000e6);
         vm.stopBroadcast();
         Out memory o;
@@ -126,7 +135,23 @@ contract DeployBaseSepolia is Script {
         vm.serializeInt(j, "tickLower", o.tl);
         vm.serializeInt(j, "tickUpper", o.tu);
         string memory out = vm.serializeUint(j, "liquidity", o.liq);
-        vm.writeJson(out, "./deployments/base-sepolia.json");
+        if (vm.isContext(VmSafe.ForgeContext.ScriptBroadcast)) vm.writeJson(out, NOTE);
+        else console.log("rehearsal: nothing written down");
+    }
+
+    /// Writes the record, after a look at what is really on chain.
+    function record() external {
+        require(block.chainid == 84532, "this is not Base Sepolia");
+        string memory n = vm.readFile(NOTE);
+        address vault = vm.parseJsonAddress(n, ".vault");
+        address guard = vm.parseJsonAddress(n, ".guard");
+        DemoCheck.check(vault, guard, vm.parseJsonUint(n, ".policyId"), vm.parseJsonAddress(n, ".owner"));
+        require(UniswapGuard(guard).RULES() == 2, "an old guard");
+        require(IEPKVaultEmergency(vault).isSpender(PERMIT2), "Permit2 is no spender");
+        require(!EPKVault(payable(vault)).isDestination(PERMIT2), "Permit2 is a payee");
+        vm.writeFile(RECORD, string.concat(n, "\n"));
+        vm.removeFile(NOTE);
+        console.log("recorded: vault", vault, "guard", guard);
     }
 
     function _guard(address dusd) internal returns (UniswapGuard) {
@@ -150,14 +175,19 @@ contract DeployBaseSepolia is Script {
         );
     }
 
-    function _vault(address owner, address guard, address dusd) internal returns (EPKVault vault, uint256 pid) {
+    function _vault(address me, address owner, address guard, address dusd)
+        internal
+        returns (EPKVault vault, uint256 pid)
+    {
         EPKVault impl = new EPKVault();
-        EPKRegistry registry = new EPKRegistry(msg.sender, address(impl), address(0));
+        // `me`, not `msg.sender`: that is foundry's default caller here, and nobody could ever list a release
+        EPKRegistry registry = new EPKRegistry(me, address(impl), address(0));
         EPKVaultFactory factory = new EPKVaultFactory(address(impl), address(registry));
         address[] memory g = new address[](2);
         g[0] = vm.envAddress("DEMO_GUARDIAN1");
         g[1] = vm.envAddress("DEMO_GUARDIAN2");
-        vault = EPKVault(payable(factory.createVault(g, 1 hours, address(0), bytes32("integrations-uniswap-demo"))));
+        address recovery = vm.envAddress("DEMO_RECOVERY");
+        vault = EPKVault(payable(factory.createVault(g, 1 hours, recovery, bytes32("integrations-uniswap-demo"))));
 
         vault.setAsset(dusd, 10_000e6, 1 days, type(uint128).max);
         vault.setAsset(WETH, 1e18, 1 days, type(uint128).max);

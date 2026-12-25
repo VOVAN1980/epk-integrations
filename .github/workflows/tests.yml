@@ -22,33 +22,46 @@ jobs:
         with:
           version: v1.5.1
 
-      - name: The EPK core is a published release
+      # The test ground must not fall behind the EPK it tests.
+      - name: The EPK core is its newest release
         run: |
           git -C lib/ibiti-epk-core fetch --quiet --tags origin
-          git -C lib/ibiti-epk-core describe --tags --exact-match
+          here=$(git -C lib/ibiti-epk-core describe --tags --exact-match)
+          newest=$(git -C lib/ibiti-epk-core tag --list 'v*-testnet' --sort=-v:refname | head -1)
+          echo "here: $here, newest: $newest"
+          test "$here" = "$newest"
 
       # The Uniswap tests run on one fixed block of Base mainnet. Its state never changes, so what was read once is kept.
       - name: Cache the state of the forked block
         uses: actions/cache@v4
         with:
           path: ~/.foundry/cache/rpc
-          key: base-fork-${{ hashFiles('test/UniswapGuard.fork.t.sol') }}
+          key: base-fork-${{ hashFiles('test/**/*.fork.t.sol', 'test/helpers/*.sol') }}
           restore-keys: base-fork-
 
       - name: Build
         run: forge build
 
-      - name: Hedera Guard
-        run: forge test --match-path test/HederaGuard.t.sol -vv
-
-      # Public nodes limit requests: another node is asked only when a node failed, never when a test failed.
-      - name: Uniswap Guard (fork of Base mainnet)
+      - name: Tests without a network
         run: |
           set -o pipefail
-          for rpc in https://8453.rpc.thirdweb.com https://base.drpc.org https://base-rpc.publicnode.com https://base.gateway.tenderly.co; do
+          forge test --no-match-path "test/**/*.fork.t.sol" -vv | tee unit.log
+          grep -q "^Suite result: ok" unit.log
+
+      # Public nodes limit requests. Another node is asked only when every failure says that the node did not answer;
+      # one failed test ends the job.
+      - name: Tests on a fork of Base mainnet
+        run: |
+          set -o pipefail
+          for rpc in https://8453.rpc.thirdweb.com https://base-rpc.publicnode.com https://base.gateway.tenderly.co https://base.drpc.org; do
             echo "== $rpc"
-            if BASE_RPC_URL="$rpc" forge test --match-path test/UniswapGuard.fork.t.sol -vv 2>&1 | tee fork.log; then exit 0; fi
-            grep -qiE "rate limit|429|timed out|timeout|error sending request|could not instantiate forked|database error|failed to get|missing trie node|header not found" fork.log || exit 1
+            if BASE_RPC_URL="$rpc" forge test --match-path "test/**/*.fork.t.sol" -vv 2>&1 | tee fork.log; then
+              grep -q "^Suite result: ok" fork.log
+              exit $?
+            fi
+            failed=$(grep -E '^\[FAIL' fork.log || true)
+            if [ -z "$failed" ] || grep -qvE 'database error: failed to get|could not instantiate forked environment' <<<"$failed"; then
+              exit 1
+            fi
           done
           exit 1
-        shell: bash

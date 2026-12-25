@@ -3,12 +3,16 @@ src = "contracts"
 test = "test"
 script = "script"
 libs = ["lib"]
-solc = "0.8.26"
+# the same compiler and target for the EPK core as in its releases
+solc = "0.8.24"
 optimizer = true
 optimizer_runs = 200
 evm_version = "cancun"
 via_ir = true
-fs_permissions = [{ access = "read-write", path = "./deployments" }]
+fs_permissions = [
+  { access = "read-write", path = "./deployments" },
+  { access = "read", path = "./lib/ibiti-epk-core/deployments" },
+]
 remappings = [
   "forge-std/=lib/forge-std/src/",
   "epk/=lib/ibiti-epk-core/contracts/",
@@ -17,9 +21,9 @@ remappings = [
   "v4-periphery/=lib/v4-periphery/",
 ]
 # EPK core is size-optimized exactly as in ibiti-epk-core (EIP-170)
-additional_compiler_profiles = [{ name = "v2-size", via_ir = true, optimizer = true, optimizer_runs = 1 }]
+additional_compiler_profiles = [{ name = "v2-size", via_ir = true, optimizer = true, optimizer_runs = 1, evm_version = "shanghai" }]
 compilation_restrictions = [
-  { paths = "lib/ibiti-epk-core/contracts/v2/**", max_optimizer_runs = 1 },
+  { paths = "lib/ibiti-epk-core/contracts/v2/**", max_optimizer_runs = 1, max_evm_version = "shanghai" },
 ]
 
 [lint]
