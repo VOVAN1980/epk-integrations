@@ -7,6 +7,7 @@ export const CFG = {
   chainHex: "0x14a34",
   chainName: "Base Sepolia",
   rpc: "https://sepolia.base.org",
+  rpcs: ["https://sepolia.base.org", "https://base-sepolia-rpc.publicnode.com", "https://base-sepolia.drpc.org", "https://84532.rpc.thirdweb.com"],
   explorer: "https://sepolia.basescan.org",
   vault: "0xC1b57f84864b685bC31F7911cb8381773AC09b01",
   guard: "0x77AF61f66d3B4C1de757a469a11AFdE1f14bB665",
@@ -84,6 +85,37 @@ export const SCENARIOS = {
   },
 };
 
+/**
+ * Reads Base Sepolia through public nodes, one after the other. A node that is down, limits requests or does not know
+ * a transaction has not answered: the next one is asked. A revert is an answer.
+ */
+export function makeReader(ethers) {
+  const req = new ethers.FetchRequest(CFG.rpcs[0]);
+  let first = 0; // the node that answered last
+  req.getUrlFunc = async (r) => {
+    let empty, failure;
+    for (let i = 0; i < CFG.rpcs.length; i++) {
+      const node = (first + i) % CFG.rpcs.length;
+      try {
+        const res = await fetch(CFG.rpcs[node], {
+          method: "POST", headers: { "content-type": "application/json" }, body: r.body, signal: AbortSignal.timeout(6000),
+        });
+        const text = await res.text();
+        const { result, error } = JSON.parse(text);
+        const reverted = error && (/^0x/.test(error.data ?? "") || /revert/i.test(error.message ?? ""));
+        if (error ? !reverted : !res.ok) throw new Error(`${CFG.rpcs[node]}: ${error?.message ?? res.status}`);
+        const answer = { statusCode: 200, statusMessage: "OK", headers: { "content-type": "application/json" }, body: ethers.toUtf8Bytes(text) };
+        if (!error && result == null) { empty = answer; continue; }
+        first = node;
+        return answer;
+      } catch (e) { failure = e; }
+    }
+    if (empty) return empty;
+    throw failure;
+  };
+  return new ethers.JsonRpcProvider(req, CFG.chainId, { staticNetwork: true, batchMaxCount: 1 });
+}
+
 export function makeDemo(ethers) {
   const coder = ethers.AbiCoder.defaultAbiCoder();
   const vaultI = new ethers.Interface(VAULT_ABI);
@@ -152,6 +184,41 @@ export function makeDemo(ethers) {
     ];
   }
 
+  const NAMES = { [SWAP_EXACT_IN_SINGLE]: "SWAP_EXACT_IN_SINGLE", [SETTLE_ALL]: "SETTLE_ALL", [TAKE]: "TAKE", [TAKE_ALL]: "TAKE_ALL" };
+  const ARGS = {
+    [SWAP_EXACT_IN_SINGLE]: ["tuple(tuple(address,address,uint24,int24,address) key,bool zeroForOne,uint128 amountIn,uint128 minOut,uint256 minPrice,bytes hookData)"],
+    [SETTLE_ALL]: ["address", "uint256"], [TAKE]: ["address", "address", "uint256"], [TAKE_ALL]: ["address", "uint256"],
+  };
+
+  /** What the router call of a batch says, decoded from its bytes: [{ code, name, args }]. */
+  function readSwap(calls) {
+    const [, inputs] = routerI.decodeFunctionData("execute", calls[2].data);
+    const [actions, params] = coder.decode(["bytes", "bytes[]"], inputs[0]);
+    return Array.from(ethers.getBytes(actions), (code, i) => ({ code, name: NAMES[code], args: coder.decode(ARGS[code], params[i]) }));
+  }
+
+  /** Where in the router call the bytes stand that decide a scenario: [{ at, length, note }]. */
+  function tell(kind, calls, amountIn, minOut) {
+    const hex = calls[2].data.slice(2).toLowerCase();
+    const word = (v) => BigInt(v).toString(16).padStart(64, "0");
+    const find = (pattern, skip, length, note) => {
+      const i = hex.indexOf(pattern);
+      if (i < 0 || i % 2) throw new Error("the call does not look as expected");
+      return { at: i / 2 + skip, length, note };
+    };
+    const least = (v, note) => find(word(amountIn) + word(v), 32, 32, note);
+    if (kind === "thief") return [
+      find(word(3) + "060c0e", 34, 1, "0e is TAKE: pay the output to any address"),
+      find(word(CFG.weth) + word(CFG.thief), 44, 20, "the address it would go to"),
+    ];
+    if (kind === "anyPrice") return [least(1n, "the least the swap must bring: 1 wei")];
+    if (kind === "roundTrip") return [find(word(4) + "06060c0f", 33, 1, "a second 06: another swap, back into what was sold")];
+    return [
+      find(word(3) + "060c0f", 32, 3, "swap, pay, take it all back to the vault"),
+      least(minOut, "the least the swap must bring: the Chainlink price minus 1 %"),
+    ];
+  }
+
   function typedData(agent, calls, nonce, deadline) {
     return {
       domain: { name: "EPK Vault", version: "2", chainId: CFG.chainId, verifyingContract: CFG.vault },
@@ -215,18 +282,24 @@ export function makeDemo(ethers) {
     }
   }
 
+  /** The question to the guard about one call of a batch. */
+  const question = (agent, c) => guardI.encodeFunctionData("validate", [CFG.policyId, agent, agent, c.target, c.value, c.data]);
+
   /** Asks the live guard, in the vault's name, about every call of a batch. Read-only: null when all pass. */
-  async function askGuard(provider, agent, calls) {
-    for (const c of calls) {
-      const data = guardI.encodeFunctionData("validate", [CFG.policyId, agent, agent, c.target, c.value, c.data]);
+  async function askGuard(provider, agent, calls, onStep = () => {}) {
+    for (const [i, c] of calls.entries()) {
+      onStep(i, "asking");
       try {
-        await provider.call({ from: CFG.vault, to: CFG.guard, data });
+        await provider.call({ from: CFG.vault, to: CFG.guard, data: question(agent, c) });
       } catch (err) {
-        return refusal(err);
+        const no = refusal(err);
+        onStep(i, "refused");
+        return { ...no, call: i };
       }
+      onStep(i, "allowed");
     }
     return null;
   }
 
-  return { buildCalls, typedData, executeData, explain, quote, balances, nonce, simulate, askGuard };
+  return { buildCalls, readSwap, tell, typedData, executeData, explain, refusal, quote, balances, nonce, simulate, question, askGuard };
 }

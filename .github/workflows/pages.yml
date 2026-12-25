@@ -27,7 +27,7 @@ jobs:
       - name: Put the page together
         run: |
           mkdir -p _site/data
-          cp demo/index.html demo/app.js _site/
+          cp -r demo/. _site/
           cp deployments/hedera-testnet.json deployments/hedera-testnet.runs.json _site/data/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3

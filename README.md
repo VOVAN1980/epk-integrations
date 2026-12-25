@@ -15,7 +15,7 @@ immutable **guard**: it can only refuse, it never moves funds and holds no permi
 | [Uniswap Guard](#uniswap-guard) | live on Base Sepolia | Safe swaps through the Uniswap Universal Router: V2, V3 and **V4** swaps, Permit2 |
 | [Hedera Guard](#hedera-guard) | live on Hedera testnet | Closes Hedera's system-contract side doors (HTS, Account Service), caps HBAR in US dollars with the network's own exchange rate, agent journal on HCS |
 
-**Try to steal from the vault yourself: https://vovan1980.github.io/epk-integrations/** (no wallet, nothing to install).
+**See the guard answer live: https://vovan1980.github.io/epk-integrations/** (no wallet, nothing to install).
 
 Both run on the current EPK core, release **2.4.2**. Test networks only, no independent audit yet.
 
