@@ -140,3 +140,24 @@ arbitrage bot once from the founder's wallet: sqrtPrice 3,180,928,304,396,911,50
 The Uniswap prize requires the developer feedback form: sent from the founder's ETHGlobal account e-mail, with a
 link to FEEDBACK.md. Answers: project completed, agent that executes onchain actions, Uniswap integrated, first
 integration in 1-4 hours, docs 4/5, support 4/5, support used: technical docs and code examples.
+
+## 2026-12-25 — core 2.4.2, rule set 2, new live demos
+
+The repository is the official test ground of EPK from now on, so it has to match the release it tests.
+
+- **Core** moved from 2.4.1 to release `v2.4.2-testnet`, compiled with the settings of the release (solc 0.8.24, shanghai);
+  `test/CoreRelease.t.sol` compares the sizes with the release record.
+- **Found in Uniswap Guard before the move:** the mistake DexGuard had until 2.4.2. Ten batches there and back turned over
+  150,000 USDC on the Base fork, and the daily limit was charged 1,588.25.
+- **Two reviews of our own** then attacked the update. Nobody could take money from a vault. Found and fixed, each with a
+  test: any stranger could block a vault's HBAR payments through Hedera Guard; a failed Token Service transfer counted
+  as paid; an untracked token could leave through the Token Service without a limit; a route cut into steps lost the
+  allowed slippage on every step; data moved by one byte hid a token from ThreatFeed; the registries of the old demo
+  vaults belonged to nobody; the first version of the GitHub check could have hidden a failed test.
+- **Tests:** 70 of 70 (26 Hedera Guard, 43 Uniswap Guard on the fork, 1 core release).
+- **Base Sepolia:** vault `0xC1b57f84864b685bC31F7911cb8381773AC09b01`, guard `0x77AF61f66d3B4C1de757a469a11AFdE1f14bB665`;
+  the pool moved to the Chainlink price first. Four batches on chain: one swap, three attacks refused.
+- **Hedera testnet:** vault `0x1F8a3CC406426BbBC3f71AaE33Ab179573505B7E`, guard `0x2d694c0BFC5B9492A7eCbb570DBA16249E3d395f`
+  (about 28 test HBAR for the deployment). Four batches passed, five refused; the last one with the real Token Service
+  answering that it cannot make the transfer: `TransferNotMade(hUSD, 0, 5000000000)`. Journal messages 9–17.
+- **Demo page** asks the live guard without a wallet.
