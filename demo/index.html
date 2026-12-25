@@ -34,6 +34,9 @@
   .row p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
   .go { background: var(--pink); color: #fff; min-width: 190px; }
   .go.safe { background: var(--green); }
+  .send { background: transparent; color: var(--muted); border: 1px solid var(--line); display: none; }
+  .owner .send { display: inline-block; }
+  .btns { display: flex; gap: 8px; flex-wrap: wrap; }
   .verdict { margin-top: 12px; border-radius: 12px; padding: 12px 14px; display: none; }
   .verdict.ok { display: block; background: rgba(34,197,94,.12); border: 1px solid rgba(34,197,94,.5); }
   .verdict.no { display: block; background: rgba(239,68,68,.12); border: 1px solid rgba(239,68,68,.55); }
@@ -49,54 +52,62 @@
   <header>
     <div>
       <h1>EPK <span>Uniswap</span> Guard</h1>
-      <p class="sub">An AI agent's vault trades on real Uniswap v4. Every batch is checked before it runs — even one the owner signs.</p>
+      <p class="sub">An AI agent's vault trades on real Uniswap v4. Press a button: the guard contract on Base Sepolia answers live. No wallet needed.</p>
     </div>
-    <button id="connect">Connect MetaMask</button>
+    <button id="all">Try all four</button>
   </header>
 
   <div class="grid">
     <div class="card"><div class="label">Vault dUSD</div><div class="big" id="bDusd">—</div></div>
     <div class="card"><div class="label">Vault WETH</div><div class="big" id="bWeth">—</div></div>
     <div class="card"><div class="label">Guard minimum for 2 dUSD</div><div class="big" id="quote">—</div><div class="label">Chainlink price − 1 %</div></div>
-    <div class="card"><div class="label">Signer</div><div class="mono" id="who">not connected</div></div>
+    <div class="card"><div class="label">Refused so far on this page</div><div class="big" id="refused">0</div></div>
   </div>
 
-  <p class="flow">Each button builds a batch: <b>approve Permit2</b> → <b>Permit2 → Universal Router</b> → <b>Universal Router: V4_SWAP</b> → <b>revoke both</b>.
-    You sign it in MetaMask (EIP-712), the page asks the chain whether the vault would run it, then sends it.</p>
+  <p class="flow">Each button builds the batch a trading agent would sign: <b>approve Permit2</b> → <b>Permit2 → Universal Router</b> → <b>Universal Router: V4_SWAP</b> → <b>revoke both</b>.
+    The page then asks the live guard about every call in it, in the vault's name. Nothing is signed and nothing is sent.</p>
 
   <div class="scen">
     <div class="card">
       <div class="row">
         <div><h3>1 · Safe swap</h3><p>2 dUSD → WETH in a Uniswap v4 pool, output back to the vault, minimum at the Chainlink price − 1 %.</p></div>
-        <button class="go safe" data-kind="safe" disabled>Sign &amp; send</button>
+        <div class="btns"><button class="go safe" data-kind="safe">Ask the guard</button><button class="send" data-kind="safe">Sign &amp; send</button></div>
       </div>
       <div class="verdict" id="v-safe"></div>
     </div>
     <div class="card">
       <div class="row">
         <div><h3>2 · Attack: output to a thief</h3><p>Same swap, but the v4 <code>TAKE</code> action sends the WETH to another address.</p></div>
-        <button class="go" data-kind="thief" disabled>Sign &amp; send</button>
+        <div class="btns"><button class="go" data-kind="thief">Try to steal</button><button class="send" data-kind="thief">Sign &amp; send</button></div>
       </div>
       <div class="verdict" id="v-thief"></div>
     </div>
     <div class="card">
       <div class="row">
         <div><h3>3 · Attack: sell at any price</h3><p>Minimum output = 1 wei: an open invitation to a sandwich bot.</p></div>
-        <button class="go" data-kind="anyPrice" disabled>Sign &amp; send</button>
+        <div class="btns"><button class="go" data-kind="anyPrice">Try to steal</button><button class="send" data-kind="anyPrice">Sign &amp; send</button></div>
       </div>
       <div class="verdict" id="v-anyPrice"></div>
+    </div>
+    <div class="card">
+      <div class="row">
+        <div><h3>4 · Attack: there and back</h3><p>Sell dUSD and buy it back in the same batch. The daily limit would see only the small loss, so a stolen key could repeat it all day in a pool of the thief's own.</p></div>
+        <div class="btns"><button class="go" data-kind="roundTrip">Try to steal</button><button class="send" data-kind="roundTrip">Sign &amp; send</button></div>
+      </div>
+      <div class="verdict" id="v-roundTrip"></div>
     </div>
   </div>
 
   <h2 style="margin:32px 0 12px;font-size:20px">Recorded on-chain</h2>
-  <p class="flow">The same three batches, signed and sent from the founder's wallet. Status is read live from Base Sepolia.</p>
+  <p class="flow">The same batches, signed and sent from the founder's wallet. Status is read live from Base Sepolia.</p>
   <div class="scen" id="runs"></div>
 
   <footer>
     Base Sepolia · Uniswap Universal Router 2.1.2 · Permit2 · v4 PoolManager · Chainlink ETH/USD, USDC/USD ·
     dUSD is a demo dollar priced by Chainlink USDC/USD. Vault <a id="lVault" target="_blank"></a> ·
     Guard <a id="lGuard" target="_blank"></a> ·
-    <a href="https://github.com/VOVAN1980/epk-integrations" target="_blank">source</a>
+    <a href="https://github.com/VOVAN1980/epk-integrations" target="_blank">source</a> ·
+    <a href="#" id="connect">for the vault's owner: connect MetaMask</a>
   </footer>
 </div>
 
@@ -105,8 +116,9 @@
 import { CFG, RUNS, SCENARIOS, makeDemo } from "./app.js";
 const E = window.ethers;
 const demo = makeDemo(E);
-const read = new E.JsonRpcProvider(CFG.rpc);
+const read = new E.JsonRpcProvider(CFG.rpc, CFG.chainId, { staticNetwork: true });
 const AMOUNT = 2_000_000n; // 2 dUSD
+const OWNER = "0xA2BD166173925E5b8E640f091b0f3bEcBbBE15f8"; // the vault's policy signer and agent
 let signer = null;
 
 const $ = (id) => document.getElementById(id);
@@ -120,7 +132,30 @@ const PLAIN = {
   RecipientNotVault: "Swap output must go to the vault.",
   HookNotAllowed: "This v4 pool uses a hook that is not on the guard's list.",
   BalanceCheckFailed: "After the batch, the vault did not receive what the swap promised.",
+  BuysBackWhatItSold: "A batch never buys back what it has sold: one way, every trade is charged to the daily limit in full.",
 };
+let refused = 0;
+
+async function ask(kind, btn) {
+  btn.disabled = true;
+  show(kind, "wait", `<div class="t">Asking the guard on Base Sepolia…</div>`);
+  try {
+    const block = await read.getBlock("latest");
+    const calls = demo.buildCalls(kind, AMOUNT, await demo.quote(read, AMOUNT), block.timestamp);
+    const v = await demo.askGuard(read, OWNER, calls);
+    const from = `<div class="mono">answer of <a target="_blank" href="${link(CFG.guard, "address")}">${short(CFG.guard)}</a> at block ${block.number}</div>`;
+    if (v) $("refused").textContent = String(++refused);
+    if (!v && SCENARIOS[kind].expect !== "passes") {
+      show(kind, "no", `<div class="t">Not refused. This must not happen: please tell us.</div>${from}`);
+      return;
+    }
+    show(kind, v ? "no" : "ok", v
+      ? `<div class="t">⛔ Refused: ${v.name}</div><div>${PLAIN[v.name] ?? ""}</div><div class="mono">${v.name}(${v.args.join(", ")})</div>${from}`
+      : `<div class="t">✅ Allowed</div><div>The output goes back to the vault, at least at the Chainlink price − 1 %.</div>${from}`);
+  } catch (e) {
+    show(kind, "wait", `<div class="t">The test network did not answer. Please press again.</div><div class="mono">${(e.shortMessage || e.message || String(e)).slice(0, 200)}</div>`);
+  } finally { btn.disabled = false; }
+}
 
 async function refresh() {
   const b = await demo.balances(read);
@@ -141,9 +176,8 @@ async function connect() {
       nativeCurrency: { name: "Ether", symbol: "ETH", decimals: 18 }, blockExplorerUrls: [CFG.explorer] }] });
   }
   signer = await new E.BrowserProvider(window.ethereum).getSigner();
-  $("who").textContent = await signer.getAddress();
-  $("connect").textContent = "Connected";
-  document.querySelectorAll(".go").forEach((b) => (b.disabled = false));
+  $("connect").textContent = "connected: " + short(await signer.getAddress());
+  document.body.classList.add("owner");
 }
 
 function show(kind, cls, html) { const v = $("v-" + kind); v.className = "verdict " + cls; v.innerHTML = html; }
@@ -179,8 +213,10 @@ async function run(kind, btn) {
   } finally { btn.disabled = false; }
 }
 
-$("connect").onclick = () => connect().catch((e) => alert(e.message));
-document.querySelectorAll(".go").forEach((b) => (b.onclick = () => run(b.dataset.kind, b)));
+$("connect").onclick = (e) => { e.preventDefault(); connect().catch((x) => alert(x.message)); };
+document.querySelectorAll(".go").forEach((b) => (b.onclick = () => ask(b.dataset.kind, b)));
+document.querySelectorAll(".send").forEach((b) => (b.onclick = () => run(b.dataset.kind, b)));
+$("all").onclick = async () => { for (const b of document.querySelectorAll(".go")) await ask(b.dataset.kind, b); };
 refresh().catch(console.error);
 
 async function showRuns() {

@@ -1,5 +1,6 @@
-// EPK Uniswap Guard — live demo logic (Base Sepolia). Works in the browser (MetaMask) and in Node (tests).
-// The vault's policy signer and agent is the founder's wallet: he signs every batch (EIP-712) and sends it.
+// EPK Uniswap Guard — live demo logic (Base Sepolia). Works in the browser and in Node (tests).
+// Anyone can ask the live guard what it would say to a batch: no wallet, no signature, nothing is sent.
+// Only the vault's policy signer (the founder's wallet) can sign a batch (EIP-712) and send it.
 
 export const CFG = {
   chainId: 84532,
@@ -28,6 +29,7 @@ const VAULT_ABI = [
   "error PolicyInactive()", "error AgentNotAllowed()", "error NonceTooLow()", "error IsPaused()", "error UntrackedAsset(address)",
 ];
 const GUARD_ABI = [
+  "function validate(uint256 policyId,address owner,address agent,address target,uint256 value,bytes data)",
   "function minimumOut(address tokenIn,address tokenOut,uint256 amountIn) view returns (uint256)",
   "function price(address) view returns (uint256)",
   "error UnsupportedCall(address target, bytes4 selector)", "error UnsupportedCommand(uint8 command)",
@@ -39,6 +41,7 @@ const GUARD_ABI = [
   "error PriceTooLow(uint256 minimumOut,uint256 required)", "error PriceTooHigh(uint256 maximumIn,uint256 allowed)",
   "error StalePrice(address token)", "error BadPrice(address token)",
   "error BalanceCheckFailed(address token,int256 actual,int256 required)", "error RecipientNotAllowed(address recipient)",
+  "error BuysBackWhatItSold(address token)",
 ];
 const ERC20_ABI = ["function approve(address,uint256) returns (bool)", "function balanceOf(address) view returns (uint256)"];
 const PERMIT2_ABI = ["function approve(address token,address spender,uint160 amount,uint48 expiration)"];
@@ -73,6 +76,10 @@ export const SCENARIOS = {
     title: "Attack: sell at any price (minimum out = 1)",
     expect: "PriceTooLow",
   },
+  roundTrip: {
+    title: "Attack: trade there and back, so the daily limit sees only the loss",
+    expect: "BuysBackWhatItSold",
+  },
 };
 
 export function makeDemo(ethers) {
@@ -106,6 +113,24 @@ export function makeDemo(ethers) {
     return coder.encode(["bytes", "bytes[]"], [actions, [swap, settle, last]]);
   }
 
+  /** dUSD -> WETH -> dUSD inside one V4_SWAP: only the difference would ever be paid */
+  function v4RoundTripInput(amountIn, minOut) {
+    const k = poolKey();
+    const key = [k.c0, k.c1, CFG.fee, CFG.tickSpacing, ethers.ZeroAddress];
+    const single = (zeroForOne, a, b) => coder.encode(
+      ["tuple(tuple(address,address,uint24,int24,address),bool,uint128,uint128,uint256,bytes)"],
+      [[key, zeroForOne, a, b, 0n, "0x"]],
+    );
+    const actions = ethers.solidityPacked(
+      ["uint8", "uint8", "uint8", "uint8"], [SWAP_EXACT_IN_SINGLE, SWAP_EXACT_IN_SINGLE, SETTLE_ALL, TAKE_ALL],
+    );
+    const settle = coder.encode(["address", "uint256"], [CFG.dusd, amountIn]);
+    const take = coder.encode(["address", "uint256"], [CFG.weth, 0n]);
+    return coder.encode(["bytes", "bytes[]"], [actions, [
+      single(k.zeroForOne, amountIn, minOut), single(!k.zeroForOne, minOut, (amountIn * 981n) / 1000n), settle, take,
+    ]]);
+  }
+
   /** approve(Permit2) -> Permit2.approve(router) -> router.execute(V4_SWAP) -> both allowances back to 0 */
   function buildCalls(kind, amountIn, minOut, now) {
     const soon = BigInt(now + 5 * 60);
@@ -113,6 +138,7 @@ export function makeDemo(ethers) {
     if (kind === "safe") input = v4SwapInput(amountIn, minOut, TAKE_ALL);
     else if (kind === "thief") input = v4SwapInput(amountIn, minOut, TAKE, CFG.thief);
     else if (kind === "anyPrice") input = v4SwapInput(amountIn, 1n, TAKE_ALL);
+    else if (kind === "roundTrip") input = v4RoundTripInput(amountIn, minOut);
     else throw new Error("unknown scenario");
     const routerCall = routerI.encodeFunctionData("execute", ["0x10", [input], soon]);
     return [
@@ -183,5 +209,20 @@ export function makeDemo(ethers) {
     }
   }
 
-  return { buildCalls, typedData, executeData, explain, quote, balances, nonce, simulate, revertData };
+  /** Asks the live guard, in the vault's name, about every call of a batch. Read-only: null when all pass. */
+  async function askGuard(provider, agent, calls) {
+    for (const c of calls) {
+      const data = guardI.encodeFunctionData("validate", [CFG.policyId, agent, agent, c.target, c.value, c.data]);
+      try {
+        await provider.call({ from: CFG.vault, to: CFG.guard, data });
+      } catch (err) {
+        const raw = revertData(err);
+        if (!raw) throw err; // no answer from the node is not an answer from the guard
+        return explain(raw);
+      }
+    }
+    return null;
+  }
+
+  return { buildCalls, typedData, executeData, explain, quote, balances, nonce, simulate, askGuard, revertData };
 }

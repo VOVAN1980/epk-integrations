@@ -6,7 +6,7 @@ import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
-import {EPKVault} from "epk/v2/EPKVault.sol";
+import {EPKVault, IEPKVaultEmergency} from "epk/v2/EPKVault.sol";
 import {EPKVaultFactory} from "epk/v2/EPKVaultFactory.sol";
 import {EPKRegistry} from "epk/v2/EPKRegistry.sol";
 
@@ -27,7 +27,7 @@ contract JunkToken is ERC20 {
     }
 }
 
-/// A real EPK vault (ibiti-epk-core 2.4.1, unchanged) on a fork of Base mainnet, trading through the
+/// A real EPK vault (ibiti-epk-core 2.4.2, unchanged) on a fork of Base mainnet, trading through the
 /// real Uniswap Universal Router 2.1.2, Permit2, v2 / v3 pools and the v4 PoolManager, priced by the
 /// real Chainlink ETH/USD and USDC/USD feeds. Nothing is spent: everything happens inside the fork.
 ///
@@ -129,7 +129,7 @@ contract UniswapGuardForkTest is Test {
         vm.startPrank(admin);
         vault.setAsset(USDC, 1_000_000e6, 1 days, type(uint128).max);
         vault.setAsset(WETH, 500e18, 1 days, type(uint128).max);
-        vault.addDestination(PERMIT2); // token approvals go to Permit2 only
+        IEPKVaultEmergency(address(vault)).setSpender(PERMIT2, true); // token approvals go to Permit2 only; a spender never receives a transfer
         vault.addDestination(friend);
 
         pid = vault.createPolicy(vm.addr(OP_PK), 0, 0, address(guard));
@@ -488,5 +488,118 @@ contract UniswapGuardForkTest is Test {
         vm.expectRevert(EPKVault.GuardRequired.selector);
         vm.prank(vm.addr(AGENT_PK));
         vault.execute(sid, c, deadline, sig, "");
+    }
+
+    // ------------------------------------------------------------------ there and back in one batch
+    //
+    // The vault charges the net outflow of a batch, so a trade there and back costs the daily limit only its loss.
+    // Before rule set 2 a stolen key could do this on the same fork: ten batches turned over 150,000 USDC and the
+    // limit was charged 1,588. In a pool of the thief's own, up to 1 % of every leg would have gone to the thief.
+
+    /// Allowances for both tokens around any router calls (all allowances are back at zero in the end).
+    function _bothWays(uint256 usdc, uint256 weth, bytes memory first, bytes memory second)
+        internal
+        view
+        returns (EPKVault.Call[] memory c)
+    {
+        uint48 until = uint48(_now() + 5 minutes);
+        c = new EPKVault.Call[](second.length == 0 ? 9 : 10);
+        c[0] = EPKVault.Call(USDC, 0, abi.encodeCall(IERC20.approve, (PERMIT2, usdc)));
+        c[1] = EPKVault.Call(PERMIT2, 0, abi.encodeCall(IPermit2Like.approve, (USDC, UR, uint160(usdc), until)));
+        c[2] = EPKVault.Call(WETH, 0, abi.encodeCall(IERC20.approve, (PERMIT2, weth)));
+        c[3] = EPKVault.Call(PERMIT2, 0, abi.encodeCall(IPermit2Like.approve, (WETH, UR, uint160(weth), until)));
+        c[4] = EPKVault.Call(PERMIT2, 0, abi.encodeCall(IPermit2Like.approve, (USDC, UR, 0, 0)));
+        c[5] = EPKVault.Call(USDC, 0, abi.encodeCall(IERC20.approve, (PERMIT2, 0)));
+        c[6] = EPKVault.Call(PERMIT2, 0, abi.encodeCall(IPermit2Like.approve, (WETH, UR, 0, 0)));
+        c[7] = EPKVault.Call(WETH, 0, abi.encodeCall(IERC20.approve, (PERMIT2, 0)));
+        // the trades go between granting and taking back
+        uint256 k = second.length == 0 ? 1 : 2;
+        for (uint256 i = 7 + k; i >= 4 + k; i--) {
+            c[i] = c[i - k];
+        }
+        c[4] = EPKVault.Call(UR, 0, first);
+        if (k == 2) c[5] = EPKVault.Call(UR, 0, second);
+    }
+
+    function _two(uint8 commandA, bytes memory a, uint8 commandB, bytes memory b) internal view returns (bytes memory) {
+        bytes[] memory inputs = new bytes[](2);
+        (inputs[0], inputs[1]) = (a, b);
+        return abi.encodeWithSelector(UR_EXECUTE, abi.encodePacked(commandA, commandB), inputs, _now() + 5 minutes);
+    }
+
+    function _buysBack(EPKVault.Call[] memory c, address token) internal {
+        (uint256 deadline, bytes memory sig) = _sign(pid, OP_PK, c);
+        vm.expectRevert(abi.encodeWithSelector(UniswapGuard.BuysBackWhatItSold.selector, token));
+        vm.prank(vm.addr(OP_PK));
+        vault.execute(pid, c, deadline, sig, "");
+    }
+
+    // 18. trade there and back in one batch, so that the daily limit sees only the loss
+    function test_attack_buysBackWhatItSold() public {
+        uint256 usdc = 15_000e6;
+        uint256 weth = guard.minimumOut(USDC, WETH, usdc);
+        uint256 back = guard.minimumOut(WETH, USDC, weth);
+        bytes memory there = _v3In(MSG_SENDER, usdc, weth, abi.encodePacked(USDC, uint24(500), WETH), true);
+        bytes memory return_ = _v3In(MSG_SENDER, weth, back, abi.encodePacked(WETH, uint24(500), USDC), true);
+
+        // in one router call, in two router calls, and back through another Uniswap version
+        _buysBack(_bothWays(usdc, weth, _two(V3_IN, there, V3_IN, return_), ""), USDC);
+        _buysBack(_bothWays(usdc, weth, _exec1(V3_IN, there), _exec1(V3_IN, return_)), USDC);
+        _buysBack(_bothWays(usdc, weth, _two(V3_IN, there, V2_IN, _v2In(MSG_SENDER, weth, back, WETH, USDC)), ""), USDC);
+        // starting from the other token
+        _buysBack(_bothWays(usdc, weth, _two(V3_IN, return_, V3_IN, there), ""), WETH);
+        // and as a loop inside one path
+        bytes memory loop = abi.encodePacked(USDC, uint24(500), WETH, uint24(500), USDC);
+        _buysBack(_batch(USDC, usdc, _exec1(V3_IN, _v3In(MSG_SENDER, usdc, usdc, loop, true))), USDC);
+    }
+
+    // 19. the same inside a single V4_SWAP, where only the difference would ever be paid
+    function test_attack_v4BuysBackWhatItSold() public {
+        uint128 usdc = 15_000e6;
+        uint128 weth = uint128(guard.minimumOut(USDC, WETH, usdc));
+        uint128 back = uint128(guard.minimumOut(WETH, USDC, weth));
+        UniswapGuard.PoolKey memory key = _guardKey(_v4Key(address(0)));
+        bytes[] memory params = new bytes[](4);
+        params[0] = abi.encode(UniswapGuard.V4ExactInSingle(key, false, usdc, weth, 0, ""));
+        params[1] = abi.encode(UniswapGuard.V4ExactInSingle(key, true, weth, back, 0, ""));
+        params[2] = abi.encode(USDC, uint256(usdc));
+        params[3] = abi.encode(WETH, uint256(0));
+        bytes memory actions = abi.encodePacked(A_IN_SINGLE, A_IN_SINGLE, A_SETTLE_ALL, A_TAKE_ALL);
+        _buysBack(_batch(USDC, usdc, _exec1(V4, abi.encode(actions, params))), USDC);
+    }
+
+    /// One way, a trade is charged to the daily limit in full, and splitting it over two pools still works.
+    function test_splitRoute_isChargedInFull() public {
+        uint256 part = 5_000e6;
+        uint256 min = guard.minimumOut(USDC, WETH, part);
+        bytes memory v3 = _v3In(MSG_SENDER, part, min, abi.encodePacked(USDC, uint24(500), WETH), true);
+        bytes memory v3b = _v3In(MSG_SENDER, part, min, abi.encodePacked(USDC, uint24(3000), WETH), true);
+        uint256 left = vault.availableToSpend(USDC);
+        _exec(pid, OP_PK, _batch(USDC, 2 * part, _two(V3_IN, v3, V3_IN, v3b)));
+        assertEq(left - vault.availableToSpend(USDC), 2 * part, "charged in full");
+    }
+
+    /// A price feed that is clamped reports exactly its bound: that is no price.
+    function test_attack_priceAtItsBound() public {
+        int256[3] memory answers = [int256(100e8), int256(100_000e8), int256(99e8)];
+        for (uint256 i = 0; i < answers.length; i++) {
+            vm.mockCall(
+                ETH_USD,
+                abi.encodeWithSignature("latestRoundData()"),
+                abi.encode(uint80(1), answers[i], _now(), _now(), uint80(1))
+            );
+            vm.expectRevert(abi.encodeWithSelector(UniswapGuard.BadPrice.selector, WETH));
+            guard.price(WETH);
+        }
+        vm.clearMockedCalls();
+        assertGt(guard.price(WETH), 0);
+    }
+
+    /// Since EPK 2.4.2 Permit2 is a spender, not a payee: the vault itself refuses to send tokens to it.
+    function test_permit2IsNoPayee() public view {
+        assertTrue(IEPKVaultEmergency(address(vault)).isSpender(PERMIT2));
+        assertFalse(vault.isDestination(PERMIT2));
+        assertEq(vault.vaultVersion(), 20_402);
+        assertEq(guard.RULES(), 2);
     }
 }

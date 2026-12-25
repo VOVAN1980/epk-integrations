@@ -1,7 +1,10 @@
 # EPK Integrations
 
-Open-source modules that connect an EPK vault to outside protocols, so AI agents and trading bots can
-use them only within the rules the vault's owner set.
+**The official test ground of [EPK](https://github.com/VOVAN1980/ibiti-epk-core).** New modules and integrations are
+built here, attacked here and shown live on public test networks. What passes becomes part of the main EPK.
+
+The modules connect an EPK vault to outside protocols, so AI agents and trading bots can use them only within
+the rules the vault's owner set.
 
 EPK (Execution Policy Kernel) is a vault for AI agents: the owner sets limits, allowed targets and
 guards; the agent signs actions; the vault refuses anything outside the rules. Each module here is an
@@ -12,7 +15,7 @@ immutable **guard**: it can only refuse, it never moves funds and holds no permi
 | [Uniswap Guard](#uniswap-guard) | live on Base Sepolia | Safe swaps through the Uniswap Universal Router: V2, V3 and **V4** swaps, Permit2 |
 | [Hedera Guard](#hedera-guard) | live on Hedera testnet | Closes Hedera's system-contract side doors (HTS, Account Service), caps HBAR in US dollars with the network's own exchange rate, agent journal on HCS |
 
-Built during ETHGlobal Agentic Markets (Continuity Track). Not audited.
+Both run on the current EPK core, release **2.4.2**. Test networks only, no independent audit yet.
 **Demo video (2:21):** [https://youtu.be/UZMS8SEVrYI](https://youtu.be/UZMS8SEVrYI) — every result shown is a real testnet transaction.
 
 **Before this event:** EPK was built for an earlier hackathon — BNB Chain × DoraHacks OpenClaw (2026),

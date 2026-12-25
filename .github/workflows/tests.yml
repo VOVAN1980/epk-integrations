@@ -1,0 +1,54 @@
+name: Tests
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  guards:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout (with the EPK core)
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install Foundry
+        uses: foundry-rs/foundry-toolchain@v1
+        with:
+          version: v1.5.1
+
+      - name: The EPK core is a published release
+        run: |
+          git -C lib/ibiti-epk-core fetch --quiet --tags origin
+          git -C lib/ibiti-epk-core describe --tags --exact-match
+
+      # The Uniswap tests run on one fixed block of Base mainnet. Its state never changes, so what was read once is kept.
+      - name: Cache the state of the forked block
+        uses: actions/cache@v4
+        with:
+          path: ~/.foundry/cache/rpc
+          key: base-fork-${{ hashFiles('test/UniswapGuard.fork.t.sol') }}
+          restore-keys: base-fork-
+
+      - name: Build
+        run: forge build
+
+      - name: Hedera Guard
+        run: forge test --match-path test/HederaGuard.t.sol -vv
+
+      # Public nodes limit requests: another node is asked only when a node failed, never when a test failed.
+      - name: Uniswap Guard (fork of Base mainnet)
+        run: |
+          set -o pipefail
+          for rpc in https://8453.rpc.thirdweb.com https://base.drpc.org https://base-rpc.publicnode.com https://base.gateway.tenderly.co; do
+            echo "== $rpc"
+            if BASE_RPC_URL="$rpc" forge test --match-path test/UniswapGuard.fork.t.sol -vv 2>&1 | tee fork.log; then exit 0; fi
+            grep -qiE "rate limit|429|timed out|timeout|error sending request|could not instantiate forked|database error|failed to get|missing trie node|header not found" fork.log || exit 1
+          done
+          exit 1
+        shell: bash

@@ -6,7 +6,7 @@ import {ERC20} from "@openzeppelin/contracts/token/ERC20/ERC20.sol";
 import {IERC20} from "@openzeppelin/contracts/token/ERC20/IERC20.sol";
 import {Math} from "@openzeppelin/contracts/utils/math/Math.sol";
 
-import {EPKVault} from "epk/v2/EPKVault.sol";
+import {EPKVault, IEPKVaultEmergency} from "epk/v2/EPKVault.sol";
 import {EPKVaultFactory} from "epk/v2/EPKVaultFactory.sol";
 import {EPKRegistry} from "epk/v2/EPKRegistry.sol";
 
@@ -29,12 +29,15 @@ interface IWETH {
     function deposit() external payable;
 }
 
-/// Live demo on Base Sepolia: a real EPK vault (ibiti-epk-core 2.4.1, unchanged) guarded by UniswapGuard,
+/// Live demo on Base Sepolia: a real EPK vault (ibiti-epk-core 2.4.2, unchanged) guarded by UniswapGuard,
 /// trading on the real Uniswap Universal Router 2.1.2 / Permit2 / v4 PoolManager, priced by real Chainlink.
 /// The founder's wallet (DEMO_OWNER) is the policy signer and the agent: he signs and sends every batch.
 ///
 ///   DEPLOYER_PK=... DEMO_OWNER=0x... DEMO_GUARDIAN1=0x... DEMO_GUARDIAN2=0x... \
 ///   forge script script/DeployBaseSepolia.s.sol --rpc-url https://sepolia.base.org --broadcast
+///
+/// With DUSD=0x... only a new guard and a new vault are made; the demo dollar and its pool stay. (A guard is
+/// immutable: new rules are a new guard, and a demo vault moves to them by being made again.)
 contract DeployBaseSepolia is Script {
     // Base Sepolia (chain 84532)
     address constant UR = 0x8702463e73f74d0b6765aBceb314Ef07aCb92650; // UniversalRouterV2_1_2
@@ -55,6 +58,8 @@ contract DeployBaseSepolia is Script {
         address me = vm.addr(pk);
         address owner = vm.envAddress("DEMO_OWNER");
         uint256 poolEth = vm.envOr("POOL_ETH", uint256(0.025 ether));
+        address existing = vm.envOr("DUSD", address(0));
+        if (existing != address(0)) return _again(pk, owner, existing);
 
         vm.startBroadcast(pk);
         DemoUSD dusd = new DemoUSD(me);
@@ -67,6 +72,26 @@ contract DeployBaseSepolia is Script {
         if (ownerGas != 0 && owner != me) payable(owner).transfer(ownerGas);
         vm.stopBroadcast();
         (o.dusd, o.guard, o.vault, o.pid, o.owner) = (address(dusd), address(guard), address(vault), pid, owner);
+        _write(o);
+    }
+
+    /// A new guard and a new vault for the demo dollar and pool that exist already.
+    function _again(uint256 pk, address owner, address dusd) internal {
+        string memory old = vm.readFile("./deployments/base-sepolia.json");
+        require(vm.parseJsonAddress(old, ".dusd") == dusd, "another demo dollar");
+        vm.startBroadcast(pk);
+        UniswapGuard guard = _guard(dusd);
+        (EPKVault vault, uint256 pid) = _vault(owner, address(guard), dusd);
+        IERC20(dusd).transfer(address(vault), 1_000e6);
+        vm.stopBroadcast();
+        Out memory o;
+        o.key = PoolKeyLike(
+            vm.parseJsonAddress(old, ".poolCurrency0"), vm.parseJsonAddress(old, ".poolCurrency1"), FEE, SPACING, address(0)
+        );
+        o.tl = int24(vm.parseJsonInt(old, ".tickLower"));
+        o.tu = int24(vm.parseJsonInt(old, ".tickUpper"));
+        o.liq = uint128(vm.parseJsonUint(old, ".liquidity"));
+        (o.dusd, o.guard, o.vault, o.pid, o.owner) = (dusd, address(guard), address(vault), pid, owner);
         _write(o);
     }
 
@@ -132,11 +157,11 @@ contract DeployBaseSepolia is Script {
         address[] memory g = new address[](2);
         g[0] = vm.envAddress("DEMO_GUARDIAN1");
         g[1] = vm.envAddress("DEMO_GUARDIAN2");
-        vault = EPKVault(payable(factory.createVault(g, 1 hours, address(0), bytes32("ethglobal-uniswap-demo"))));
+        vault = EPKVault(payable(factory.createVault(g, 1 hours, address(0), bytes32("integrations-uniswap-demo"))));
 
         vault.setAsset(dusd, 10_000e6, 1 days, type(uint128).max);
         vault.setAsset(WETH, 1e18, 1 days, type(uint128).max);
-        vault.addDestination(PERMIT2);
+        IEPKVaultEmergency(address(vault)).setSpender(PERMIT2, true); // approvals only; a spender never receives a transfer
         pid = vault.createPolicy(owner, 0, 0, guard);
         vault.setAgent(pid, owner, true, 0);
         vault.setCall(pid, dusd, IERC20.approve.selector, true);

@@ -1,7 +1,7 @@
 # Specification
 
-The task the founder set for this event, and the rules each guard must enforce. The code and tests
-follow this file; changes to the rules are made here first.
+The rules each guard must enforce. The code and tests follow this file; changes to the rules are made
+here first. The first two guards were written during ETHGlobal Agentic Markets (December 2026).
 
 ## Uniswap Guard
 
@@ -18,7 +18,8 @@ outright. This module closes that gap.
 
 A batch the agent signs may contain only:
 
-1. **Token approvals to Permit2** for listed tokens (or resets to zero).
+1. **Token approvals to Permit2** for listed tokens (or resets to zero). In the vault, Permit2 is on the list of
+   **spenders**, not of payees: it may take an approval, it never receives a transfer.
 2. **Permit2 allowances** to a configured Universal Router: listed token, at most the per-trade cap,
    expiring within the guard's maximum deadline. No other Permit2 function.
 3. **Universal Router `execute(commands, inputs, deadline)`** with a deadline no longer than the maximum,
@@ -36,7 +37,13 @@ Every swap:
 - in v4, uses pools with no hook or a hook on the guard's list;
 - spends no more than the token's per-trade cap;
 - promises at least the Chainlink fair price minus the maximum slippage (exact input), or pays at most
-  the fair price plus it (exact output); a stale, broken or out-of-bounds price refuses the swap.
+  the fair price plus it (exact output); a stale, broken or out-of-bounds price refuses the swap, and so does a
+  price exactly at its bound (that is what a clamped feed reports).
+
+A batch **never buys back a token it has sold** — not in one router call, not in two, not through another
+Uniswap version, not as a loop inside one path. The vault charges a batch's *net* outflow, so a trade there and
+back would cost the daily limit only its loss. One way, every trade is charged in full. (Rule set 2,
+`UniswapGuard.RULES`, since 2026-12-25; the same rule as in the core's DexGuard since release 2.4.2.)
 
 After the batch, every token a swap touched must have changed by at least the guaranteed amount
 (minimum outputs in, maximum inputs out). The vault's own rules still apply on top: per-asset limits,
@@ -52,7 +59,7 @@ session budgets, destination allowlist, timelock, zero allowances after every ba
 | v4 hooks allowed | none |
 | Router | Universal Router 2.1.2 |
 
-### Out of scope for this event (refused, not inspected)
+### Out of scope (refused, not inspected)
 
 Native ETH in or out (wrap to WETH first), `PERMIT2_PERMIT` signatures (a vault contract cannot sign
 them), sweeps, transfers and fee payments from the router, sub-plans, liquidity commands, other

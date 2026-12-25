@@ -9,7 +9,7 @@ import {EPKRegistry} from "epk/v2/EPKRegistry.sol";
 
 import {HederaGuard} from "../contracts/hedera/HederaGuard.sol";
 
-/// Live demo on Hedera testnet: a real EPK vault (ibiti-epk-core 2.4.1, unchanged) guarded by HederaGuard.
+/// Live demo on Hedera testnet: a real EPK vault (ibiti-epk-core 2.4.2, unchanged) guarded by HederaGuard.
 /// The HTS token (HUSD) is created first with the Hedera SDK (script/hedera/setup.mjs). The founder's wallet
 /// (DEMO_OWNER) is the policy signer, the agent and the only payout destination.
 ///
@@ -66,7 +66,7 @@ contract DeployHederaTestnet is Script {
         address[] memory g = new address[](2);
         g[0] = vm.envAddress("DEMO_GUARDIAN1");
         g[1] = vm.envAddress("DEMO_GUARDIAN2");
-        vault = EPKVault(payable(factory.createVault(g, 1 hours, address(0), bytes32("ethglobal-hedera-demo"))));
+        vault = EPKVault(payable(factory.createVault(g, 1 hours, address(0), bytes32("integrations-hedera-demo"))));
 
         vault.setAsset(address(0), uint128(100 * HBAR), 1 days, type(uint128).max); // HBAR
         vault.setAsset(husd, 10_000e6, 1 days, type(uint128).max);
