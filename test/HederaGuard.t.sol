@@ -9,6 +9,8 @@ import {EPKVault} from "epk/v2/EPKVault.sol";
 import {EPKVaultFactory} from "epk/v2/EPKVaultFactory.sol";
 import {EPKRegistry} from "epk/v2/EPKRegistry.sol";
 
+import {CompositeGuard} from "epk/v2/guards/CompositeGuard.sol";
+
 import {HederaGuard} from "../contracts/hedera/HederaGuard.sol";
 
 /// HTS token stand-in: an ERC-20 whose balances the HTS stand-in can move and approve, like a real HTS token
@@ -37,7 +39,8 @@ contract FakeHtsToken is ERC20 {
     }
 }
 
-/// Stand-in for the Hedera Token Service system contract (0x167): same selectors, response code 22 = SUCCESS.
+/// Stand-in for the Hedera Token Service system contract (0x167): same selectors, response code 22 = SUCCESS. Like the
+/// real one it answers a transfer it cannot make with another code (here 178) and does not revert.
 contract FakeHts {
     mapping(address => mapping(address => bool)) public associated;
 
@@ -55,6 +58,7 @@ contract FakeHts {
 
     function transferToken(address token, address from, address to, int64 amount) external returns (int64) {
         require(msg.sender == from, "sender");
+        if (FakeHtsToken(token).balanceOf(from) < uint256(int256(amount))) return 178; // INSUFFICIENT_TOKEN_BALANCE
         FakeHtsToken(token).htsMove(from, to, uint256(int256(amount)));
         return 22;
     }
@@ -86,7 +90,7 @@ contract FakeAccountService {
     }
 }
 
-/// A real EPK vault (ibiti-epk-core 2.4.1, unchanged) guarded by HederaGuard. Hedera's system contracts are
+/// A real EPK vault (ibiti-epk-core 2.4.2, unchanged) guarded by HederaGuard. Hedera's system contracts are
 /// replaced by stand-ins with the same addresses and selectors; the live run on Hedera testnet uses the real ones.
 contract HederaGuardTest is Test {
     address constant HTS = address(0x167);
@@ -101,6 +105,7 @@ contract HederaGuardTest is Test {
     HederaGuard guard;
     FakeHtsToken token;
     FakeHtsToken unlisted;
+    FakeHtsToken untracked; // the guard lists it, the vault does not track it
     uint256 pid;
     uint256 pidNoGuard;
 
@@ -117,8 +122,9 @@ contract HederaGuardTest is Test {
 
         token = new FakeHtsToken();
         unlisted = new FakeHtsToken();
-        address[] memory listed = new address[](1);
-        listed[0] = address(token);
+        untracked = new FakeHtsToken();
+        address[] memory listed = new address[](2);
+        (listed[0], listed[1]) = (address(token), address(untracked));
         guard = new HederaGuard(listed, CAP_CENTS);
 
         EPKVault impl = new EPKVault();
@@ -155,6 +161,7 @@ contract HederaGuardTest is Test {
 
         vm.deal(address(vault), 1_000 * ONE_HBAR);
         token.transfer(address(vault), 10_000e6);
+        untracked.transfer(address(vault), 10_000e6);
     }
 
     // ------------------------------------------------------------------ helpers
@@ -320,5 +327,73 @@ contract HederaGuardTest is Test {
         vm.expectRevert(abi.encodeWithSelector(HederaGuard.UnsupportedCall.selector, thief, bytes4(0x12345678)));
         vm.prank(address(vault));
         guard.validate(pid, address(0), address(0), thief, 0, hex"12345678");
+    }
+
+    // ------------------------------------------------------------------ rule set 2 (2026-12-25)
+
+    function _hts(FakeHtsToken t, address to, uint256 amount) internal view returns (bytes memory) {
+        return abi.encodeCall(FakeHts.transferToken, (address(t), address(vault), to, int64(uint64(amount))));
+    }
+
+    /// Anyone may call `validateFor`. Before, one such call by a stranger filled the vault's HBAR counter, and the
+    /// vault could pay no HBAR any more.
+    function test_attack_strangerFillsTheHbarCounter() public {
+        uint256 cap = guard.maxTinybarsPerBatch();
+        vm.prank(thief);
+        guard.validateFor(address(vault), 0, address(0), address(0), shop, cap, "");
+        assertEq(guard.pendingTinybars(address(vault)), 0, "the vault's own counter is untouched");
+        _exec(pid, _one(shop, 10 * ONE_HBAR, ""));
+        assertEq(shop.balance, 10 * ONE_HBAR);
+    }
+
+    /// The same with the guard inside a CompositeGuard, where the composite is the caller.
+    function test_attack_strangerFillsTheCounterBehindAComposite() public {
+        address[] memory kids = new address[](1);
+        kids[0] = address(guard);
+        CompositeGuard both = new CompositeGuard(kids, new bool[](1));
+        uint256 cap = guard.maxTinybarsPerBatch();
+        vm.prank(thief);
+        guard.validateFor(address(vault), 0, address(0), address(0), shop, cap, "");
+        vm.startPrank(address(vault));
+        both.validate(0, address(0), address(0), shop, cap, "");
+        vm.expectPartialRevert(HederaGuard.HbarAboveUsdCap.selector); // the vault's own spending still counts
+        both.validate(0, address(0), address(0), shop, 1, "");
+        both.afterBatch(0);
+        both.validate(0, address(0), address(0), shop, cap, "");
+        vm.stopPrank();
+    }
+
+    /// HTS answers a transfer it cannot make with a code. The vault does not read it, so the guard looks at the balance.
+    function test_failedHtsTransferFailsTheBatch() public {
+        _fails(_one(HTS, 0, _hts(token, shop, 10_001e6)), HederaGuard.TransferNotMade.selector);
+        // also when another payment of the same batch went through
+        EPKVault.Call[] memory c = new EPKVault.Call[](2);
+        c[0] = EPKVault.Call(address(token), 0, abi.encodeCall(IERC20.transfer, (shop, 6_000e6)));
+        c[1] = EPKVault.Call(HTS, 0, _hts(token, shop, 6_000e6));
+        _fails(c, HederaGuard.TransferNotMade.selector);
+        assertEq(token.balanceOf(shop), 0);
+    }
+
+    function test_twoTransfersInOneBatch() public {
+        EPKVault.Call[] memory c = new EPKVault.Call[](2);
+        c[0] = EPKVault.Call(HTS, 0, _hts(token, shop, 25e6));
+        c[1] = EPKVault.Call(address(token), 0, abi.encodeCall(IERC20.transfer, (shop, 5e6)));
+        _exec(pid, c);
+        assertEq(token.balanceOf(shop), 30e6);
+        _exec(pid, _one(HTS, 0, _hts(token, shop, 1e6))); // nothing is left over from the batch before
+        assertEq(token.balanceOf(shop), 31e6);
+    }
+
+    /// A token without a limit in the vault must not leave through the Token Service either.
+    function test_attack_untrackedTokenThroughHts() public {
+        _fails(_one(HTS, 0, _hts(untracked, shop, 10_000e6)), HederaGuard.NotTracked.selector);
+    }
+
+    /// A tracked token stays inside the vault's limit on this way too.
+    function test_attack_htsTransferAboveTheLimit() public {
+        token.transfer(address(vault), 200_000e6);
+        _fails(_one(HTS, 0, _hts(token, shop, 100_001e6)), EPKVault.LimitExceeded.selector);
+        assertEq(guard.RULES(), 2);
+        assertEq(vault.vaultVersion(), 20_402);
     }
 }

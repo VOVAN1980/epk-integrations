@@ -1,0 +1,54 @@
+[
+  {
+    "vault": "0xC1b57f84864b685bC31F7911cb8381773AC09b01",
+    "kind": "safe",
+    "title": "Safe swap: 2 dUSD → WETH on Uniswap v4",
+    "tx": "0xc829cf21eeaac4b0e4f90f22db947ef720170cb0a6598c1823c0ccaebf56b5c9",
+    "block": 76507443,
+    "status": "success",
+    "verdict": "allowed",
+    "gasUsed": "523222",
+    "dusd": "-2.0",
+    "weth": "0.001264726865460728",
+    "guardMinimum": "0.001255832461991617"
+  },
+  {
+    "vault": "0xC1b57f84864b685bC31F7911cb8381773AC09b01",
+    "kind": "thief",
+    "title": "Attack: send the swap output to a thief",
+    "tx": "0xe6eb416c402b863bc162442173b9b1449f6c4481a91687e32b52f22b2fa6f951",
+    "block": 76507489,
+    "status": "reverted",
+    "verdict": "UnsupportedV4Action(14)",
+    "gasUsed": "426700",
+    "dusd": "0.0",
+    "weth": "0.0",
+    "guardMinimum": "0.001255832461991617"
+  },
+  {
+    "vault": "0xC1b57f84864b685bC31F7911cb8381773AC09b01",
+    "kind": "anyPrice",
+    "title": "Attack: sell at any price (minimum out = 1)",
+    "tx": "0xb137557b8f61b9f8761e287a0ba4e440566e730f2fd4aa48087e553c216a7c96",
+    "block": 76507534,
+    "status": "reverted",
+    "verdict": "PriceTooLow(1, 1255832461991617)",
+    "gasUsed": "190558",
+    "dusd": "0.0",
+    "weth": "0.0",
+    "guardMinimum": "0.001255832461991617"
+  },
+  {
+    "vault": "0xC1b57f84864b685bC31F7911cb8381773AC09b01",
+    "kind": "roundTrip",
+    "title": "Attack: trade there and back, so the daily limit sees only the loss",
+    "tx": "0x2af4769a02947e881abfb65bd695f1dd35d2d1d375355db2729ad09257947aca",
+    "block": 76507578,
+    "status": "reverted",
+    "verdict": "BuysBackWhatItSold(0x73a79604Bc39b1f6B57Cc68159EE3fc041Ac7Dd9)",
+    "gasUsed": "435800",
+    "dusd": "0.0",
+    "weth": "0.0",
+    "guardMinimum": "0.001255832461991617"
+  }
+]

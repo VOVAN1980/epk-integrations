@@ -42,7 +42,7 @@ const token = await (
 
 const topic = await (
   await new TopicCreateTransaction()
-    .setTopicMemo("EPK vault agent journal (ETHGlobal demo)")
+    .setTopicMemo("EPK vault agent journal (EPK Integrations)")
     .setSubmitKey(key.publicKey)
     .setMaxTransactionFee(new Hbar(5))
     .execute(client)

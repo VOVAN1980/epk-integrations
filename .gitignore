@@ -6,3 +6,4 @@ broadcast/
 node_modules/
 media/
 .claude/
+deployments/*.next.json

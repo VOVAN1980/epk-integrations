@@ -25,6 +25,7 @@ interface IWETH9 {
 /// Swaps in the demo pool until its price reaches a target, then returns what is left to `to`.
 contract PoolResyncer {
     IPoolManager public immutable pm;
+    address public immutable maker = msg.sender;
 
     constructor(IPoolManager pm_) {
         pm = pm_;
@@ -33,6 +34,7 @@ contract PoolResyncer {
     function resync(PoolKey calldata key, bool zeroForOne, uint256 maxIn, uint160 targetSqrtPriceX96, address to)
         external
     {
+        require(msg.sender == maker, "not yours"); // tokens lie here between two transactions
         pm.unlock(abi.encode(key, zeroForOne, maxIn, targetSqrtPriceX96, to));
         address tokenIn = Currency.unwrap(zeroForOne ? key.currency0 : key.currency1);
         uint256 left = IERC20(tokenIn).balanceOf(address(this));
@@ -72,12 +74,13 @@ contract ResyncPool is Script {
 
     IPoolManager constant PM = IPoolManager(0x05E73354cFDd6745C338b50BcFDfA3Aa6fA03408);
     address constant WETH = 0x4200000000000000000000000000000000000006;
-    address constant DUSD = 0x73a79604Bc39b1f6B57Cc68159EE3fc041Ac7Dd9;
-    address constant GUARD = 0x81Ac99466291D2324bf459c7345F5506D9b90158;
 
     function run() external {
         uint256 pk = vm.envUint("DEPLOYER_PK");
         address me = vm.addr(pk);
+        string memory d = vm.readFile("./deployments/base-sepolia.json");
+        address DUSD = vm.parseJsonAddress(d, ".dusd");
+        address GUARD = vm.parseJsonAddress(d, ".guard");
         PoolKey memory key = PoolKey(Currency.wrap(WETH), Currency.wrap(DUSD), 500, 10, IHooks(address(0)));
 
         (uint160 nowSqrt,,,) = PM.getSlot0(key.toId());

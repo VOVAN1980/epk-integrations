@@ -13,6 +13,7 @@ import {
 /// around it, using the tokens this contract holds. Leftover tokens go back to `refundTo`.
 contract V4RangeSeeder {
     IPoolManagerLike public immutable pm;
+    address public immutable maker = msg.sender;
 
     constructor(address pm_) {
         pm = IPoolManagerLike(pm_);
@@ -22,6 +23,7 @@ contract V4RangeSeeder {
         external
         returns (int24 tickLower, int24 tickUpper, uint128 liquidity)
     {
+        require(msg.sender == maker, "not yours"); // tokens lie here between two transactions
         int24 tick = pm.initialize(key, sqrtPriceX96);
         int24 s = key.tickSpacing;
         tickLower = ((tick - halfWidth) / s) * s;
