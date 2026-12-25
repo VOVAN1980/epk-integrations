@@ -15,6 +15,8 @@ immutable **guard**: it can only refuse, it never moves funds and holds no permi
 | [Uniswap Guard](#uniswap-guard) | live on Base Sepolia | Safe swaps through the Uniswap Universal Router: V2, V3 and **V4** swaps, Permit2 |
 | [Hedera Guard](#hedera-guard) | live on Hedera testnet | Closes Hedera's system-contract side doors (HTS, Account Service), caps HBAR in US dollars with the network's own exchange rate, agent journal on HCS |
 
+**Try to steal from the vault yourself: https://vovan1980.github.io/epk-integrations/** (no wallet, nothing to install).
+
 Both run on the current EPK core, release **2.4.2**. Test networks only, no independent audit yet.
 
 ## How this repository works
@@ -152,9 +154,9 @@ Four batches signed (EIP-712) and sent from the founder's wallet
 | Attack: minimum output = 1 | [`0xb137…7c96`](https://sepolia.basescan.org/tx/0xb137557b8f61b9f8761e287a0ba4e440566e730f2fd4aa48087e553c216a7c96) | reverted `PriceTooLow` |
 | Attack: there and back in one batch | [`0x2af4…7aca`](https://sepolia.basescan.org/tx/0x2af4769a02947e881abfb65bd695f1dd35d2d1d375355db2729ad09257947aca) | reverted `BuysBackWhatItSold` |
 
-**Demo page:** `demo/index.html` asks the live guard what it says to each of these batches: no wallet, no signature,
-nothing is sent. On your own computer: `python -m http.server 5178 --directory demo`, then http://localhost:5178.
-Only the vault's policy signer can send batches (`script/base/run-demo.mjs`).
+**Try it: https://vovan1980.github.io/epk-integrations/** — the page asks the live guard what it says to each of these
+batches: no wallet, no signature, nothing is sent. Only the vault's policy signer can send batches
+(`script/base/run-demo.mjs`).
 
 The demo pool has no arbitrage bots: if ETH moves, run [`script/ResyncPool.s.sol`](script/ResyncPool.s.sol) once to bring
 the pool back to the Chainlink price the guard uses (otherwise Uniswap itself refuses the guard's fair minimum with

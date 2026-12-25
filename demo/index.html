@@ -3,7 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>EPK Uniswap Guard — live demo</title>
+<title>EPK Integrations — live demo</title>
+<meta name="description" content="Try to steal from an AI agent's vault: the guard contracts of EPK answer live from public test networks. No wallet needed.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -28,7 +29,8 @@
   .mono { font-family: "JetBrains Mono", monospace; font-size: 13px; word-break: break-all; }
   .flow { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
   .flow b { color: var(--text); }
-  .scen { display: grid; gap: 12px; }
+  .scen { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+  .card { overflow-wrap: anywhere; }
   .row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
   .row h3 { margin: 0; font-size: 18px; }
   .row p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
@@ -102,7 +104,17 @@
   <p class="flow">The same batches, signed and sent from the founder's wallet. Status is read live from Base Sepolia.</p>
   <div class="scen" id="runs"></div>
 
+  <section id="hedera" hidden>
+    <h2 style="margin:32px 0 12px;font-size:20px">Second module: Hedera Guard, recorded on Hedera testnet</h2>
+    <p class="flow">On Hedera money also moves through the network's own system contracts, which a vault cannot see into. The guard reads
+      every call. Each batch below is a real transaction, the refusals too.</p>
+    <div class="scen" id="hederaRuns"></div>
+  </section>
+
   <footer>
+    <a href="https://github.com/VOVAN1980/ibiti-epk-core" target="_blank">EPK</a> is a vault for AI agents and trading bots; its modules are
+    built and attacked in <a href="https://github.com/VOVAN1980/epk-integrations" target="_blank">EPK Integrations</a>. Test networks only, no
+    independent audit yet.<br><br>
     Base Sepolia · Uniswap Universal Router 2.1.2 · Permit2 · v4 PoolManager · Chainlink ETH/USD, USDC/USD ·
     dUSD is a demo dollar priced by Chainlink USDC/USD. Vault <a id="lVault" target="_blank"></a> ·
     Guard <a id="lGuard" target="_blank"></a> ·
@@ -235,6 +247,33 @@ async function showRuns() {
   }
 }
 showRuns().catch(console.error);
+
+// published next to this page by .github/workflows/pages.yml; without it the section stays hidden
+async function showHedera() {
+  const r = await fetch("./data/hedera-testnet.runs.json");
+  if (!r.ok) return;
+  for (const run of await r.json()) {
+    const ok = run.status === "success";
+    const div = document.createElement("div");
+    div.className = "card";
+    const h = document.createElement("h3");
+    h.style.cssText = "margin:0;font-size:16px";
+    h.textContent = `${ok ? "✅" : "⛔"} ${run.title}`;
+    const p = document.createElement("p");
+    p.className = "mono";
+    p.textContent = `${ok ? "success" : "refused: " + run.verdict} · block ${run.block} · `;
+    const a = document.createElement("a");
+    a.href = `https://hashscan.io/testnet/transaction/${run.tx}`;
+    a.target = "_blank";
+    a.style.color = "inherit";
+    a.textContent = short(run.tx);
+    p.append(a);
+    div.append(h, p);
+    $("hederaRuns").append(div);
+  }
+  $("hedera").hidden = false;
+}
+showHedera().catch(() => {});
 </script>
 </body>
 </html>
