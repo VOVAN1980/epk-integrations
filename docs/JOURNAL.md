@@ -168,3 +168,6 @@ The repository is the official test ground of EPK from now on, so it has to matc
   page only asks the guard. Repaired: one more animation loop after every visit to another tab, answers that waited for a
   scene scrolled out of view, requests that jumped over the only node that worked. Added: a visitor can try own numbers.
 - **Sources** of the twelve demo contracts verified with a full match: BaseScan and Sourcify (HashScan and Blockscout read it there).
+
+The same evening the public demo page was taken down: it showed the work for a contest that is over. The page belongs to the
+contest that is running and is made for its judges; the demo stays in `demo/` and runs locally.

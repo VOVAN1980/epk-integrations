@@ -1,9 +1,7 @@
 name: Demo page
 
-# https://vovan1980.github.io/epk-integrations/ is the folder demo/ and the records of the demo runs, as they are on main.
+# The public page belongs to the contest that is running. Between contests nothing is published; it is started by hand.
 on:
-  push:
-    branches: [ "main" ]
   workflow_dispatch:
 
 permissions:
