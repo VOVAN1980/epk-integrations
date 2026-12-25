@@ -117,6 +117,7 @@ em.bad { background-image: linear-gradient(95deg, #fb7185, #f472b6); }
 .band { max-width: 1320px; margin: 0 auto; padding: clamp(70px, 10vh, 130px) var(--side) 0; }
 .band header { max-width: 760px; margin-bottom: 40px; }
 .band h2 { font: 700 clamp(32px, 4.6vw, 60px)/1.08 var(--display); letter-spacing: -.025em; margin: 12px 0 16px; text-wrap: balance; }
+.band header .hint { margin-top: 12px; }
 .rise > * { opacity: 0; transform: translateY(26px); transition: opacity .8s, transform .9s cubic-bezier(.2, .8, .2, 1); }
 .rise.in > * { opacity: 1; transform: none; }
 .rise > :nth-child(2) { transition-delay: .12s; }
